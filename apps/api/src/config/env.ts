@@ -30,10 +30,10 @@ const envSchema = z.object({
   STORAGE_DRIVER: z.enum(["local"]).default("local"),
   LOCAL_UPLOAD_DIR: z.string().default("./storage/uploads"),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().int().min(1).max(50).default(10),
-  GEMINI_API_KEY: z.string().optional().default(""),
-  GEMINI_MODEL: z.string().trim().min(1).default("gemini-2.5-flash"),
-  GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
-  GEMINI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
+  GROQ_API_KEY: z.string().optional().default(""),
+  GROQ_MODEL: z.string().trim().min(1).default("openai/gpt-oss-120b"),
+  GROQ_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+  GROQ_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
 });
 
 const parsed = envSchema.safeParse(process.env);

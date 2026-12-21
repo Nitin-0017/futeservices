@@ -6,7 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
-import { ApiError, type GoogleGenAI } from "@google/genai";
+import Groq from "groq-sdk";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
@@ -28,8 +28,8 @@ process.env.JWT_SECRET = TEST_JWT_SECRET;
 process.env.JWT_ISSUER = "project-change-desk-api-test";
 process.env.JWT_AUDIENCE = "project-change-desk-web-test";
 process.env.LOCAL_UPLOAD_DIR = tempStorageDir;
-process.env.GEMINI_API_KEY = "";
-process.env.GEMINI_MAX_RETRIES = "1";
+process.env.GROQ_API_KEY = "";
+process.env.GROQ_MAX_RETRIES = "1";
 process.env.LOG_LEVEL = "error";
 
 const { createApp } = await import("../src/app.js");
@@ -41,7 +41,7 @@ const { SESSION_COOKIE_NAME, CSRF_COOKIE_NAME } = await import(
 const { LocalFileStorage } = await import("../src/storage/local.storage.js");
 const { setDocumentStorageForTests } = await import("../src/storage/index.js");
 const {
-  GeminiComparisonProvider,
+  GroqComparisonProvider,
   setComparisonProviderForTests,
 } = await import("../src/ai/comparison.provider.js");
 const { AppError } = await import("../src/utils/errors.js");
@@ -78,15 +78,17 @@ function authCookies(sessionToken: string, csrfToken: string) {
   ];
 }
 
-function makeFakeGeminiClient(
-  generateImpl: () => Promise<unknown>,
-): () => GoogleGenAI {
+function makeFakeGroqClient(
+  createImpl: () => Promise<unknown>,
+): () => Groq {
   return () =>
     ({
-      models: {
-        generateContent: vi.fn(generateImpl),
+      chat: {
+        completions: {
+          create: vi.fn(createImpl),
+        },
       },
-    }) as unknown as GoogleGenAI;
+    }) as unknown as Groq;
 }
 
 describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection", () => {
@@ -150,7 +152,7 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
     await fs.rm(tempStorageDir, { recursive: true, force: true });
   });
 
-  describe("Gemini Provider Validation & Error Handling (Mocked)", () => {
+  describe("Groq Provider Validation & Error Handling (Mocked)", () => {
     const sampleInput = {
       documentTitle: "Sample Brief",
       fromVersionNumber: "v1.0",
@@ -159,8 +161,8 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
       revisedText: "Possession: March 2028",
     };
 
-    it("fails gracefully when GEMINI_API_KEY is missing", async () => {
-      const provider = new GeminiComparisonProvider();
+    it("fails gracefully when GROQ_API_KEY is missing", async () => {
+      const provider = new GroqComparisonProvider();
       await expect(provider.compare(sampleInput)).rejects.toMatchObject({
         statusCode: 503,
         code: "AI_NOT_CONFIGURED",
@@ -193,11 +195,17 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
         ],
       };
 
-      const provider = new GeminiComparisonProvider(
-        makeFakeGeminiClient(async () => ({
-          text: JSON.stringify({
-            changes: [duplicateItem, duplicateItem],
-          }),
+      const provider = new GroqComparisonProvider(
+        makeFakeGroqClient(async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  changes: [duplicateItem, duplicateItem],
+                }),
+              },
+            },
+          ],
         })),
       );
 
@@ -246,8 +254,10 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
       ];
 
       for (const content of badPayloads) {
-        const provider = new GeminiComparisonProvider(
-          makeFakeGeminiClient(async () => ({ text: content })),
+        const provider = new GroqComparisonProvider(
+          makeFakeGroqClient(async () => ({
+            choices: [{ message: { content } }],
+          })),
         );
         await expect(provider.compare(sampleInput)).rejects.toMatchObject({
           statusCode: 502,
@@ -256,12 +266,25 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
       }
     });
 
-    it("maps timeout and rate-limit errors cleanly", async () => {
-      const timeoutProvider = new GeminiComparisonProvider(
-        makeFakeGeminiClient(async () => {
-          const abortErr = new Error("The operation was aborted");
-          abortErr.name = "AbortError";
-          throw abortErr;
+    it("maps invalid credentials, timeout, rate-limit, and provider errors cleanly", async () => {
+      const authProvider = new GroqComparisonProvider(
+        makeFakeGroqClient(async () => {
+          throw new Groq.AuthenticationError(
+            401,
+            { error: { message: "Invalid API key" } },
+            "Invalid API key",
+            new Headers(),
+          );
+        }),
+      );
+      await expect(authProvider.compare(sampleInput)).rejects.toMatchObject({
+        statusCode: 503,
+        code: "AI_NOT_CONFIGURED",
+      });
+
+      const timeoutProvider = new GroqComparisonProvider(
+        makeFakeGroqClient(async () => {
+          throw new Groq.APIConnectionTimeoutError({ message: "timed out" });
         }),
       );
       await expect(timeoutProvider.compare(sampleInput)).rejects.toMatchObject({
@@ -269,17 +292,34 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
         code: "AI_TIMEOUT",
       });
 
-      const rateLimitProvider = new GeminiComparisonProvider(
-        makeFakeGeminiClient(async () => {
-          throw new ApiError({
-            message: "Quota exceeded",
-            status: 429,
-          });
+      const rateLimitProvider = new GroqComparisonProvider(
+        makeFakeGroqClient(async () => {
+          throw new Groq.RateLimitError(
+            429,
+            { error: { message: "Rate limit exceeded" } },
+            "Rate limit exceeded",
+            new Headers(),
+          );
         }),
       );
       await expect(rateLimitProvider.compare(sampleInput)).rejects.toMatchObject({
         statusCode: 429,
         code: "AI_RATE_LIMITED",
+      });
+
+      const serverErrorProvider = new GroqComparisonProvider(
+        makeFakeGroqClient(async () => {
+          throw new Groq.InternalServerError(
+            500,
+            { error: { message: "Upstream error" } },
+            "Upstream error",
+            new Headers(),
+          );
+        }),
+      );
+      await expect(serverErrorProvider.compare(sampleInput)).rejects.toMatchObject({
+        statusCode: 502,
+        code: "AI_PROVIDER_ERROR",
       });
     });
   });

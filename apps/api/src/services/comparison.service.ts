@@ -199,7 +199,7 @@ export async function runVersionComparison(params: {
   }
 
   try {
-    // Only extracted text and safe metadata are sent to Gemini (never storageKey or disk paths)
+    // Only extracted text and safe metadata are sent to Groq (never storageKey or disk paths)
     const aiResult = await getComparisonProvider().compare({
       documentTitle: targetVersion.document.title,
       fromVersionNumber: previousVersion.versionNumber,

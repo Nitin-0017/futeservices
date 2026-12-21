@@ -22,8 +22,8 @@ Express 5 + TypeScript + PostgreSQL + Prisma 6 backend for Project Change Desk.
 
 ## AI Comparison (`src/ai/`)
 
-- Backend-only Google Gemini integration (`@google/genai`) configured via `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, and `GEMINI_MAX_RETRIES`.
-- All AI responses use Gemini structured JSON output (`responseJsonSchema`) validated with Zod (`src/ai/comparison.schema.ts`) and deduplicated before persistence.
-- Automated tests mock the Gemini provider so `npm test` consumes zero API credits.
+- Backend-only Groq integration (`groq-sdk`) configured via `GROQ_API_KEY`, `GROQ_MODEL` (default `openai/gpt-oss-120b`), `GROQ_TIMEOUT_MS`, and `GROQ_MAX_RETRIES`.
+- All AI responses use JSON object mode (`response_format: { type: "json_object" }`) validated with Zod (`src/ai/comparison.schema.ts`) and deduplicated before persistence.
+- Automated tests mock the Groq provider so `npm test` consumes zero API credits.
 
-See the root [README.md](../../README.md) for setup, environment variables, endpoint summary, live Gemini test steps, authentication strategy, and tenant isolation architecture.
+See the root [README.md](../../README.md) for setup, environment variables, endpoint summary, live Groq test steps, authentication strategy, and tenant isolation architecture.

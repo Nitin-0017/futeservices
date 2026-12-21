@@ -1,4 +1,4 @@
-import { ApiError, type GoogleGenAI } from "@google/genai";
+import Groq from "groq-sdk";
 import { env } from "../config/env.js";
 import { AppError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
@@ -11,7 +11,7 @@ import {
   deduplicateAiChanges,
   type AiComparisonResponse,
 } from "./comparison.schema.js";
-import { getGeminiClient } from "./gemini.client.js";
+import { getGroqClient } from "./groq.client.js";
 
 export interface CompareDocumentsInput {
   documentTitle: string;
@@ -25,90 +25,14 @@ export interface ComparisonProvider {
   compare(input: CompareDocumentsInput): Promise<AiComparisonResponse>;
 }
 
-/**
- * JSON Schema passed to Gemini's structured output (`responseJsonSchema`)
- * to guide schema-conformant JSON before strict Zod validation runs.
- */
-export const GEMINI_COMPARISON_JSON_SCHEMA = {
-  type: "object",
-  properties: {
-    summary: { type: "string" },
-    changes: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          changeType: {
-            type: "string",
-            enum: ["added", "removed", "modified", "unchanged"],
-          },
-          category: { type: "string" },
-          section: { type: "string" },
-          attribute: { type: "string" },
-          oldValue: { type: "string" },
-          newValue: { type: "string" },
-          oldEvidence: { type: "string" },
-          newEvidence: { type: "string" },
-          description: { type: "string" },
-          affectedDepartments: {
-            type: "array",
-            items: {
-              type: "string",
-              enum: ["Design", "Marketing", "Sales", "Commercial"],
-            },
-          },
-          suggestedAction: { type: "string" },
-          confidence: { type: "number", minimum: 0, maximum: 1 },
-          uncertainty: { type: "string", nullable: true },
-          impactType: { type: "string", enum: ["direct", "inferred"] },
-          impacts: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                department: {
-                  type: "string",
-                  enum: ["Design", "Marketing", "Sales", "Commercial"],
-                },
-                impactDescription: { type: "string" },
-                suggestedAction: { type: "string" },
-                impactType: { type: "string", enum: ["direct", "inferred"] },
-                confidence: { type: "number", minimum: 0, maximum: 1 },
-                uncertainty: { type: "string", nullable: true },
-              },
-              required: [
-                "department",
-                "impactDescription",
-                "suggestedAction",
-                "impactType",
-              ],
-            },
-          },
-        },
-        required: [
-          "changeType",
-          "category",
-          "section",
-          "oldValue",
-          "newValue",
-          "oldEvidence",
-          "newEvidence",
-          "description",
-          "affectedDepartments",
-          "confidence",
-          "impactType",
-          "impacts",
-        ],
-      },
-    },
-  },
-  required: ["changes"],
-} as const;
-
 function classifyProviderError(err: unknown): AppError {
   if (err instanceof AppError) return err;
 
-  if (err instanceof Error && err.name === "AbortError") {
+  if (
+    err instanceof Groq.APIConnectionTimeoutError ||
+    err instanceof Groq.APIUserAbortError ||
+    (err instanceof Error && err.name === "AbortError")
+  ) {
     return new AppError(
       504,
       "AI_TIMEOUT",
@@ -116,31 +40,26 @@ function classifyProviderError(err: unknown): AppError {
     );
   }
 
-  if (err instanceof ApiError) {
-    if (err.status === 429) {
-      return new AppError(
-        429,
-        "AI_RATE_LIMITED",
-        "The AI service is temporarily rate-limited. Your uploaded document is preserved; please retry shortly.",
-      );
-    }
+  if (err instanceof Groq.RateLimitError) {
+    return new AppError(
+      429,
+      "AI_RATE_LIMITED",
+      "The AI service is temporarily rate-limited. Your uploaded document is preserved; please retry shortly.",
+    );
+  }
 
-    if (err.status === 401 || err.status === 403) {
-      return new AppError(
-        503,
-        "AI_NOT_CONFIGURED",
-        "The AI service rejected the configured credentials. Contact your administrator.",
-      );
-    }
+  if (
+    err instanceof Groq.AuthenticationError ||
+    err instanceof Groq.PermissionDeniedError
+  ) {
+    return new AppError(
+      503,
+      "AI_NOT_CONFIGURED",
+      "The AI service rejected the configured credentials. Contact your administrator.",
+    );
+  }
 
-    if (err.status === 408 || err.status === 504) {
-      return new AppError(
-        504,
-        "AI_TIMEOUT",
-        "The AI comparison request timed out. Your uploaded document is preserved; please retry.",
-      );
-    }
-
+  if (err instanceof Groq.APIError) {
     return new AppError(
       502,
       "AI_PROVIDER_ERROR",
@@ -156,20 +75,20 @@ function classifyProviderError(err: unknown): AppError {
 }
 
 /**
- * Calls Google Gemini (`@google/genai`) with structured JSON output config and
+ * Calls the Groq Chat Completions API (`groq-sdk`) using JSON object mode and
  * strict Zod schema validation. Retries safely on malformed JSON or schema
  * validation failures. Never logs document contents or API keys.
  */
-export class GeminiComparisonProvider implements ComparisonProvider {
-  private readonly getClient: () => GoogleGenAI;
+export class GroqComparisonProvider implements ComparisonProvider {
+  private readonly getClient: () => Groq;
 
-  constructor(getClient: () => GoogleGenAI = getGeminiClient) {
+  constructor(getClient: () => Groq = getGroqClient) {
     this.getClient = getClient;
   }
 
   async compare(input: CompareDocumentsInput): Promise<AiComparisonResponse> {
     const client = this.getClient();
-    const maxAttempts = 1 + env.GEMINI_MAX_RETRIES;
+    const maxAttempts = 1 + env.GROQ_MAX_RETRIES;
 
     let lastError: unknown;
 
@@ -177,22 +96,29 @@ export class GeminiComparisonProvider implements ComparisonProvider {
       const controller = new AbortController();
       const timeoutHandle = setTimeout(() => {
         controller.abort();
-      }, env.GEMINI_TIMEOUT_MS);
+      }, env.GROQ_TIMEOUT_MS);
 
       try {
-        const response = await client.models.generateContent({
-          model: env.GEMINI_MODEL,
-          contents: buildComparisonUserPrompt(input),
-          config: {
-            systemInstruction: COMPARISON_SYSTEM_PROMPT,
+        const completion = await client.chat.completions.create(
+          {
+            model: env.GROQ_MODEL,
             temperature: 0,
-            responseMimeType: "application/json",
-            responseJsonSchema: GEMINI_COMPARISON_JSON_SCHEMA,
-            abortSignal: controller.signal,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: COMPARISON_SYSTEM_PROMPT },
+              {
+                role: "user",
+                content: buildComparisonUserPrompt(input),
+              },
+            ],
           },
-        });
+          {
+            timeout: env.GROQ_TIMEOUT_MS,
+            signal: controller.signal,
+          },
+        );
 
-        const rawContent = response.text;
+        const rawContent = completion.choices?.[0]?.message?.content;
         if (!rawContent || typeof rawContent !== "string") {
           throw new AppError(
             502,
@@ -259,7 +185,7 @@ let activeProvider: ComparisonProvider | null = null;
 
 export function getComparisonProvider(): ComparisonProvider {
   if (!activeProvider) {
-    activeProvider = new GeminiComparisonProvider();
+    activeProvider = new GroqComparisonProvider();
   }
   return activeProvider;
 }
