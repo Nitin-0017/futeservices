@@ -2,79 +2,379 @@
 
 AI-powered document change intelligence and approval platform for real-estate development companies.
 
-> **Current milestone:** Phase 6 complete — Production readiness & security hardening: rate limiting on login/AI/uploads/API, constant-time CSRF verification, hardened Helmet headers & trust proxy support, liveness/readiness health endpoints, S3-compatible persistent object storage adapter (`STORAGE_DRIVER=s3`), Render Blueprint (`render.yaml`), Vercel SPA config (`apps/web/vercel.json`), Docker production image (`apps/api/Dockerfile`), and automated security tests.
+Project Change Desk gives Design, Review, Marketing, and Sales teams one controlled workspace to upload versioned project briefs, compare revisions with structured AI evidence, govern approvals, and distribute only verified changes to downstream departments.
 
-## Architecture Overview
+---
 
+## Problem Statement
+
+Real-estate development projects undergo frequent specification changes—facade materials, clubhouse areas, opening schedules, and apartment mixes. When teams track revisions manually across PDFs, emails, and disconnected chats:
+
+- Critical specification changes are missed before brochures and sales campaigns go live.
+- Reviewers lack verifiable side-by-side evidence linking claims back to exact source documents.
+- Marketing and Sales act on draft or unapproved updates instead of formally approved decisions.
+- Organisations lose a reliable audit history of who changed what, who approved it, and why.
+
+Project Change Desk replaces ad-hoc document review with an immutable, multi-tenant change-governance workflow.
+
+---
+
+## Key Features
+
+- **Multi-Tenant Workspace Isolation** — Independent organisations share one codebase with strict tenant scoping enforced at the Express API layer and PostgreSQL composite foreign-key constraints.
+- **Immutable Document Versioning** — Designers upload UTF-8 `.txt` or text-based `.pdf` briefs. Every revision creates a new version (`v1.0`, `v2.0`, `v3.0`, ...) with SHA-256 checksums, file validation, and row-level concurrency protection; prior versions are never overwritten.
+- **Structured AI Document Comparison** — Backend-only Groq integration compares each new version against its immediately preceding version, returning Zod-validated JSON changes with verbatim quotes, direct vs. inferred departmental impacts, confidence scores, and explicit uncertainty notes.
+- **Review Desk & Approval Workflow** — Reviewers inspect side-by-side old/new evidence, filter and search pending queues, and record permanent Approve (optional comment) or Reject (required reason) decisions inside atomic database transactions.
+- **Department-Scoped Visibility & In-App Alerts** — Marketing and Sales see only Reviewer-approved changes affecting their department. Rejections alert Design only and never leak into downstream feeds.
+- **Complete Audit & Review History** — Every upload, comparison, approval, rejection, and comment is persisted in immutable relational records.
+- **Editorial Enterprise Workspace** — Dark charcoal navigation sidebar paired with a warm neutral canvas, document comparison view, repository file tree, upload progress ring, and role-tailored views.
+
+---
+
+## How It Works
+
+1. **Upload Baseline** — A Designer uploads an initial project brief (`.txt` or text-based `.pdf`). The API validates file signatures, extracts text, computes a SHA-256 checksum, stores the original privately, and records `v1.0`.
+2. **Upload Revision** — When specifications change, the Designer uploads a revised file to the same document. The API assigns the next immutable version number (`v2.0`) safely under a database lock.
+3. **Run AI Comparison** — The Designer triggers comparison against the immediately previous version. The backend calls Groq with prompt-injection-resistant instructions, verifies the JSON against a Zod schema, checks evidence grounding, and stores detected changes in `pending` status.
+4. **Govern in Review Desk** — A Reviewer inspects the highlighted diff, verbatim quotes, department impacts, and confidence/uncertainty indicators, then approves or rejects each change.
+5. **Distribute Approved Changes** — Approved changes trigger in-app notifications and become visible to impacted Marketing and Sales teams with suggested actions. Rejected changes notify Design only with the reviewer's reason.
+
+---
+
+## User Roles and Permissions
+
+| Capability | Designer | Reviewer | Marketing | Sales |
+|---|---|---|---|---|
+| View organisation projects & dossier overview | Yes | Yes | Yes | Yes |
+| View documents & immutable version history | Yes | Yes | Yes | Yes |
+| Download original document files | Yes | Yes | Yes | Yes |
+| Upload new documents & revised versions | Yes | No | No | No |
+| Trigger / retry AI version comparisons | Yes | No | No | No |
+| Inspect pending & rejected changes | Yes | Yes | No | No |
+| View Review History ledger | Yes | Yes | No | No |
+| Approve or reject detected changes | No | Yes | No | No |
+| View approved changes for own department | Yes | Yes | Marketing only | Sales only |
+| Receive in-app notifications | Uploads & decisions | Review required | Approved Marketing impacts | Approved Sales impacts |
+
+All role and organisation checks are enforced server-side on every API route and service query.
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, Vite 6, TypeScript, Tailwind CSS v4, React Router 7, Radix UI primitives, React Hook Form, Zod, Lucide React, Recharts |
+| **Backend** | Node.js (`>=20`, 24 LTS recommended), Express 5, TypeScript, Helmet, CORS, `express-rate-limit`, Multer, `unpdf`, `bcryptjs`, `jsonwebtoken` |
+| **Database** | PostgreSQL 16+, Prisma ORM 6 |
+| **AI Provider** | Groq via official `groq-sdk` (default model `openai/gpt-oss-120b`), backend-only |
+| **Storage** | Pluggable `DocumentStorage` interface (`local` filesystem for development, `s3` adapter for AWS S3 / Cloudflare R2 / Backblaze B2 / MinIO via `@aws-sdk/client-s3`) |
+| **Testing** | Vitest, Supertest against isolated PostgreSQL test database |
+| **Deployment Configs** | Vercel (`apps/web/vercel.json`), Render (`render.yaml`), Docker (`apps/api/Dockerfile`) |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  subgraph Client["Frontend (apps/web — React + Vite)"]
+    UI["Role-Aware Workspace SPA"]
+    API_CLIENT["Typed API Client (Cookie + CSRF)"]
+  end
+
+  subgraph Server["Backend (apps/api — Express 5 + TypeScript)"]
+    SEC["Helmet · CORS · Rate Limits · Auth/CSRF · RBAC"]
+    SVC["Tenant-Scoped Services & Controllers"]
+    AI["Groq Comparison Provider (Zod-Validated)"]
+    STORE["DocumentStorage Abstraction"]
+  end
+
+  DB[("PostgreSQL 16 + Prisma ORM")]
+  GROQ["Groq API (openai/gpt-oss-120b)"]
+  OBJ[("Local Disk / S3-Compatible Bucket")]
+
+  UI --> API_CLIENT
+  API_CLIENT -->|"HTTPS / Cookie + X-CSRF-Token"| SEC
+  SEC --> SVC
+  SVC --> DB
+  SVC --> AI
+  AI --> GROQ
+  SVC --> STORE
+  STORE --> OBJ
 ```
+
+---
+
+## Database Architecture
+
+PostgreSQL stores 12 normalized relational models managed via Prisma migrations in [apps/api/prisma/schema.prisma](apps/api/prisma/schema.prisma).
+
+| Model | Purpose |
+|---|---|
+| `Organisation` | Tenant root entity (`id`, `name`, `slug`, `code`, `region`). |
+| `User` | Authenticated account with bcrypt `passwordHash` and `tokenVersion` for server-side session revocation. |
+| `Membership` | Maps users to organisations with explicit `role` and `department`. |
+| `Project` | Organisation-scoped real-estate project dossier with summary specifications. |
+| `Document` | Logical document record belonging to a project. |
+| `DocumentVersion` | Immutable version metadata (`versionNumber`, `versionIndex`, `fileType`, `fileSizeBytes`, `checksumSha256`, `storageKey`, `fullText`, comparison status/error). |
+| `DocumentClause` | Structured clause entries associated with a document version. |
+| `DetectedChange` | AI-detected diff linking `fromVersion` and `toVersion`, values, verbatim quotes, confidence, uncertainty, and approval status. |
+| `DepartmentImpact` | Per-department explanation, suggested action, and `isInferred` indicator linked to a change. |
+| `ReviewDecision` | Permanent approval or rejection record capturing reviewer identity, comment, and timestamp. |
+| `Notification` | In-app role- and user-scoped alert linked to project events (`revision_uploaded`, `review_required`, `change_approved`, `change_rejected`, `baseline_published`). |
+| `AuditLog` | Chronological governance record of actor, action, resource, and detail. |
+
+### Tenant Isolation at Database Level
+
+Every organisation-owned table stores `organisationId` and exposes `@@unique([id, organisationId])`. Child records reference their parent via composite foreign keys `[parentId, organisationId]`, making it structurally impossible in PostgreSQL to link a document, change, decision, or notification from one organisation to another.
+
+---
+
+## AI-Powered Document Comparison
+
+- **Server-side only:** Requests run exclusively in `apps/api/src/ai/` using `groq-sdk`. The API key is never exposed to the frontend bundle or API responses.
+- **Prompt-injection resistance:** Document text is framed explicitly as untrusted data; embedded instructions inside uploaded briefs are ignored.
+- **Structured JSON validation:** Responses are validated with Zod (`changeType`, `category`, `section`, `attribute`, `oldValue`, `newValue`, `oldEvidence`, `newEvidence`, `description`, `affectedDepartments`, `suggestedAction`, `confidence`, `uncertainty`, `impactType`, `impacts`). Invalid scores, unknown departments, or malformed payloads are rejected.
+- **Evidence & deduplication:** Each detected change preserves verbatim quotes from both versions, distinguishes direct changes from inferred business impacts, and prevents duplicate change records.
+- **Failure recovery:** Provider timeouts (`504`), rate limits (`429`), invalid credentials/config (`503`), and malformed responses (`502`) preserve uploaded files and previous versions cleanly and mark the version `failed` so Designers can retry safely without re-uploading.
+
+---
+
+## Authentication and Security
+
+- **Sessions:** Login issues a short-lived HS256 JWT stored inside an `HttpOnly` cookie (`pcd_session`) with `SameSite` and `Secure` attributes. Production enforces `COOKIE_SECURE=true` automatically.
+- **CSRF Protection:** State-changing authenticated routes validate a double-submit `pcd_csrf` token sent via `X-CSRF-Token`, verified with constant-time `crypto.timingSafeEqual`.
+- **Logout Revocation:** `POST /api/auth/logout` increments `User.tokenVersion` in PostgreSQL, invalidating existing JWTs server-side immediately, and clears both cookies.
+- **Account Enumeration Prevention:** Invalid email and wrong password return the same generic `401` error message.
+- **Rate Limiting:** `express-rate-limit` protects login attempts (`skipSuccessfulRequests: true` for brute-force resistance), AI comparisons, document uploads, and general API endpoints (exempting health probes).
+- **HTTP Hardening:** Helmet sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-site`, and HSTS in production. `X-Powered-By` is disabled. Strict `CORS_ORIGIN` allowlisting and JSON body size limits (`BODY_LIMIT`) are enforced.
+- **File Security:** Uploads check extensions, binary signatures, UTF-8 encoding, and extractable PDF text (scanned image-only PDFs without embedded text are rejected rather than silently accepted). Files are stored privately under random UUID tenant-scoped keys with `wx` / `IfNoneMatch: "*"` immutability and streamed with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+- **Log Redaction:** Structured JSON logs automatically redact credentials, cookies, tokens, database URLs, storage keys, API keys, and document text.
+
+---
+
+## API Documentation
+
+All endpoints are prefixed with `/api`. Responses return `{ "data": ... }` on success and `{ "error": { "code", "message", "requestId", "details"? } }` on error.
+
+### Health
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/health/live` | Public | Lightweight liveness probe returning `{ status, uptimeSeconds }`. |
+| `GET` | `/api/health` | Public | Readiness probe verifying PostgreSQL connectivity (`SELECT 1`), `storageDriver`, and `uptimeSeconds`. Returns `503` if the database is unreachable. |
+
+### Authentication
+
+| Method | Path | Auth / Role | Request Body | Notes & Errors |
+|---|---|---|---|---|
+| `POST` | `/api/auth/login` | Public (rate-limited) | `{ email, password }` | Sets `pcd_session` + `pcd_csrf` cookies; returns `{ user, organisation, csrfToken }`. Errors: `400`, `401`, `429`. |
+| `GET` | `/api/auth/me` | Authenticated | — | Returns server-verified `{ user, organisation, csrfToken }`. Errors: `401`. |
+| `POST` | `/api/auth/logout` | Authenticated + CSRF | — | Increments `tokenVersion` and clears cookies; returns `{ loggedOut: true }`. Errors: `401`, `403`. |
+
+### Organisation, Projects and Workspace
+
+| Method | Path | Auth / Role | Params | Notes & Errors |
+|---|---|---|---|---|
+| `GET` | `/api/organisation/me` | Authenticated | — | Active organisation metadata and member list. |
+| `GET` | `/api/workspace/overview` | Authenticated | — | Org-scoped projects, documents, versions, role-filtered changes, notifications, review decisions, and audit logs. |
+| `GET` | `/api/projects` | Authenticated | — | Lists projects belonging to the caller's organisation. |
+| `GET` | `/api/projects/:projectId` | Authenticated | `projectId` | Single project dossier (`404` if missing or outside caller's organisation). |
+
+### Documents and Versions
+
+| Method | Path | Auth / Role | Request | Notes & Errors |
+|---|---|---|---|---|
+| `GET` | `/api/projects/:projectId/documents` | Authenticated | `projectId` | Lists documents in the project. |
+| `POST` | `/api/projects/:projectId/documents` | Designer + CSRF (upload limit) | `multipart/form-data`: `file` (`.txt`/`.pdf`), `title`, `category` (`PROJECT_BRIEF` \| `DESIGN_ADDENDUM` \| `LAUNCH_SPECIFICATION`), optional `note` | Creates document + immutable `v1.0` (`201`). Errors: `400`, `403`, `404`, `413`, `429`. |
+| `GET` | `/api/documents/:documentId` | Authenticated | `documentId` | Document metadata (`404` cross-tenant). |
+| `GET` | `/api/documents/:documentId/versions` | Authenticated | `documentId` | Lists immutable versions for the document. |
+| `POST` | `/api/documents/:documentId/versions` | Designer + CSRF (upload limit) | `multipart/form-data`: `file`, optional `note` | Appends next immutable version (`201`) safely under row lock. Errors: `400`, `403`, `404`, `413`, `429`. |
+| `GET` | `/api/documents/:documentId/versions/:versionId` | Authenticated | `documentId`, `versionId` | Detailed version metadata and extracted text (never exposes `storageKey`). |
+| `GET` | `/api/documents/:documentId/versions/:versionId/download` | Authenticated | `documentId`, `versionId` | Streams original uploaded file as private attachment (`nosniff`, `private, no-store`). Errors: `401`, `404`. |
+
+### AI Comparisons and Detected Changes
+
+| Method | Path | Auth / Role | Query / Params | Notes & Errors |
+|---|---|---|---|---|
+| `POST` | `/api/documents/:documentId/versions/:versionId/compare` | Designer + CSRF (AI limit) | `documentId`, `versionId` | Compares version against immediately preceding version via Groq; saves `pending` changes. Errors: `400` (baseline `v1.0`), `403`, `404`, `409`, `429`, `502`, `503`, `504`. |
+| `POST` | `/api/documents/:documentId/versions/:versionId/retry-comparison` | Designer + CSRF (AI limit) | `documentId`, `versionId` | Safely retries a `failed` comparison without duplicating records. |
+| `GET` | `/api/documents/:documentId/versions/:versionId/comparison` | Authenticated | `documentId`, `versionId` | Returns comparison status, timestamps, and safe error state. |
+| `GET` | `/api/documents/:documentId/versions/:versionId/changes` | Authenticated | `documentId`, `versionId` | Detected changes and impacts for the version (approved-only for Marketing/Sales). |
+| `GET` | `/api/changes` | Authenticated | Optional query: `status`, `projectId`, `department`, `category`, `search` | Lists changes in caller's organisation; Marketing/Sales receive only `approved` changes affecting their department. |
+| `GET` | `/api/changes/:changeId` | Authenticated | `changeId` | Full change detail, quotes, impacts, and latest decision (`404` if unauthorized/cross-tenant). |
+
+### Review and Approval
+
+| Method | Path | Auth / Role | Request Body | Notes & Errors |
+|---|---|---|---|---|
+| `POST` | `/api/changes/:changeId/decision` | Reviewer + CSRF | `{ decision: "approved" \| "rejected", comment? }` (`comment` required, min 3 chars when `rejected`) | Atomically transitions `pending` change inside a transaction, writes `ReviewDecision` + `AuditLog`, and creates role-scoped notifications. Errors: `400`, `403`, `404`, `409` (already decided). |
+| `GET` | `/api/review-desk/history` | Reviewer, Designer | — | Permanent ledger of approval and rejection decisions (`403` for Marketing/Sales). |
+
+### Notifications
+
+| Method | Path | Auth / Role | Params | Notes & Errors |
+|---|---|---|---|---|
+| `PATCH` | `/api/notifications/:notificationId/read` | Authenticated + CSRF | `notificationId` | Marks a single accessible notification as read. |
+| `POST` | `/api/notifications/read-all` | Authenticated + CSRF | — | Marks all accessible unread notifications as read. |
+
+### Error Envelope Example
+
+```json
+{
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "You do not have permission to perform this action.",
+    "requestId": "c8f3a1e2-..."
+  }
+}
+```
+
+---
+
+## Project Structure
+
+```text
 futesevices_project/
-├── package.json              # npm workspaces root
-├── .env.example              # Safe environment variable template (no real secrets)
+├── package.json              # npm workspaces root scripts
+├── .env.example              # Safe environment variable template
+├── .dockerignore             # Docker build exclusions
+├── render.yaml               # Render API + managed PostgreSQL blueprint
 ├── apps/
-│   ├── web/                  # React 18 + Vite 6 + TypeScript + Tailwind CSS v4 SPA
-│   └── api/                  # Express 5 + TypeScript + PostgreSQL + Prisma 6 API
+│   ├── web/                  # React 18 + Vite 6 + TypeScript frontend
+│   │   ├── vercel.json       # Vercel SPA rewrite & security headers
+│   │   ├── vite.config.ts    # Vite build & local /api proxy config
+│   │   └── src/
+│   │       ├── components/   # Layout shell, UI primitives & shared widgets
+│   │       ├── context/      # AuthContext (session, workspace & role state)
+│   │       ├── lib/          # Typed API client, navigation & formatting
+│   │       ├── pages/        # Login, Office, Projects, Dossier, Review Desk, Documents, Settings
+│   │       └── types/        # Frontend domain contracts
+│   └── api/                  # Express 5 + TypeScript + Prisma backend
+│       ├── Dockerfile        # Multi-stage Node 24 LTS production image
 │       ├── prisma/
 │       │   ├── schema.prisma # 12 relational models with composite tenant FKs
 │       │   ├── migrations/   # Committed SQL migrations
 │       │   └── seed.ts       # Idempotent dev-only seed (refuses production)
 │       ├── src/
-│       │   ├── ai/           # Groq client, comparison prompt, Zod schema & provider
-│       │   ├── config/       # Zod env validation & Prisma singleton
-│       │   ├── controllers/  # HTTP layer (auth, workspace, documents, comparison)
-│       │   ├── middleware/   # Request ID/logger, auth/CSRF/RBAC, upload, validation, errors
+│       │   ├── ai/           # Groq client, prompt, Zod schema & provider
+│       │   ├── config/       # Env validation & Prisma singleton
+│       │   ├── controllers/  # HTTP request handlers
+│       │   ├── middleware/   # Auth, CSRF, RBAC, rate limits, upload, validation, errors
 │       │   ├── routes/       # Express REST router
 │       │   ├── schemas/      # Zod request schemas
-│       │   ├── services/     # Tenant-scoped business & Prisma data services
-│       │   ├── storage/      # Provider-agnostic DocumentStorage + LocalFileStorage
-│       │   ├── types/        # Express Request augmentation
-│       │   └── utils/        # Errors, JWT, logger, fileExtractor, DTO mappers
-│       └── tests/            # Vitest + Supertest integration & security tests
+│       │   ├── services/     # Tenant-scoped business & database services
+│       │   ├── storage/      # DocumentStorage interface + Local & S3 adapters
+│       │   └── utils/        # Errors, JWT, logger, file extraction, DTO mappers
+│       └── tests/            # Vitest + Supertest integration & security suites
 ```
 
-## Prerequisites & Runtime Note
+---
 
-- **Node.js:** `>=20.0.0` (Node.js 24 LTS recommended for production). Developed and verified on the system's installed `v25.2.0` using pure-JS `bcryptjs` (zero native C++ addon risk) and Prisma `6.19.3`.
-- **PostgreSQL:** `16+` running locally on `127.0.0.1:5432`.
-- **npm cache note:** If your environment has global `~/.npm/_cacache` permission issues, pass `--cache /tmp/pcd-npm-cache`.
+## Prerequisites
 
-## Environment Configuration
+- **Node.js:** `>=20.0.0` (Node.js 24 LTS recommended for production)
+- **npm:** `>=10` (workspaces enabled)
+- **PostgreSQL:** `16+`
+- **Groq API Key:** Required only for running live AI document comparisons (automated tests mock Groq)
 
-Copy `.env.example` to `apps/api/.env` and replace all placeholder values:
+---
 
-```bash
-cp .env.example apps/api/.env
-```
+## Installation and Local Setup
 
-Required variables:
-- `DATABASE_URL` — PostgreSQL connection string for development.
-- `TEST_DATABASE_URL` — Separate PostgreSQL database for automated tests.
-- `JWT_SECRET` — Strong random string (minimum 32 characters).
-- `SEED_DEFAULT_PASSWORD` — Development-only password used exclusively by `db:seed` (min 8 characters).
-- `CORS_ORIGIN` — Comma-separated allowed frontend origins.
+1. Clone the repository and install dependencies from the workspace root:
+   ```bash
+   git clone https://github.com/Nitin-0017/futeservices.git
+   cd futeservices
+   npm install
+   ```
+2. Copy the environment template into `apps/api/.env` and replace placeholder values:
+   ```bash
+   cp .env.example apps/api/.env
+   ```
+3. Ensure `GROQ_API_KEY`, `JWT_SECRET` (32+ random characters), `DATABASE_URL`, `TEST_DATABASE_URL`, and `SEED_DEFAULT_PASSWORD` are configured in `apps/api/.env`. Never commit `.env` files.
 
-Never commit `.env` files, real secrets, or production passwords.
+---
 
-## Database Setup, Migrations & Seeding
+## Environment Variables
 
-1. Create local databases:
+### Backend (`apps/api/.env`)
+
+| Variable | Default / Example | Description |
+|---|---|---|
+| `NODE_ENV` | `development` | `development`, `test`, or `production`. |
+| `HOST` | `127.0.0.1` (`0.0.0.0` in prod) | Network interface to bind. |
+| `PORT` | `4000` | HTTP server port. |
+| `TRUST_PROXY` | `false` (`1` in prod) | Express reverse-proxy hop setting for accurate IPs behind hosts like Render. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error`. |
+| `CORS_ORIGIN` | `http://127.0.0.1:5173,http://localhost:5173` | Comma-separated approved frontend origins. |
+| `BODY_LIMIT` | `1mb` | Maximum JSON / form-urlencoded payload size. |
+| `DATABASE_URL` | `postgresql://...` | Primary PostgreSQL connection string (append `&sslmode=require` for TLS hosts). |
+| `TEST_DATABASE_URL` | `postgresql://...` | Dedicated PostgreSQL database for `npm run test:api`. |
+| `JWT_SECRET` | *(required, 32+ chars)* | Secret for HS256 JWT signing; placeholders rejected in production. |
+| `JWT_EXPIRES_IN` | `1h` | Token and cookie lifetime (`s`, `m`, `h`, or `d`). |
+| `JWT_ISSUER` | `project-change-desk-api` | Expected JWT `iss` claim. |
+| `JWT_AUDIENCE` | `project-change-desk-web` | Expected JWT `aud` claim. |
+| `COOKIE_SECURE` | `false` (`true` in prod) | Marks cookies `Secure` (HTTPS only). |
+| `COOKIE_SAME_SITE` | `lax` | `lax`, `strict`, or `none` (`none` requires `COOKIE_SECURE=true`). |
+| `RATE_LIMIT_ENABLED` | `true` | Enables Express rate limiting middleware. |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | `900000` | Login rate-limit window in milliseconds (15 min). |
+| `AUTH_RATE_LIMIT_MAX` | `10` | Max failed login attempts per IP per window. |
+| `AI_RATE_LIMIT_MAX` | `20` | Max AI compare/retry requests per IP per 15 min. |
+| `UPLOAD_RATE_LIMIT_MAX` | `30` | Max upload requests per IP per 15 min. |
+| `API_RATE_LIMIT_MAX` | `300` | Max general API requests per IP per 15 min. |
+| `SEED_DEFAULT_PASSWORD` | *(dev only)* | Password assigned by `npm run db:seed`; refuses `NODE_ENV=production`. |
+| `STORAGE_DRIVER` | `local` | `local` (dev filesystem) or `s3` (S3-compatible object storage). |
+| `LOCAL_UPLOAD_DIR` | `./storage/uploads` | Local upload directory outside `apps/web`. |
+| `MAX_UPLOAD_SIZE_MB` | `10` | Maximum allowed file size per upload (`1`–`50` MB). |
+| `S3_BUCKET` | — | Required when `STORAGE_DRIVER=s3`. |
+| `S3_REGION` | `auto` | Bucket region (`auto` for Cloudflare R2). |
+| `S3_ENDPOINT` | — | Custom endpoint URL for R2, Backblaze B2, or MinIO. |
+| `S3_ACCESS_KEY_ID` | — | Required when `STORAGE_DRIVER=s3`. |
+| `S3_SECRET_ACCESS_KEY` | — | Required when `STORAGE_DRIVER=s3`. |
+| `S3_FORCE_PATH_STYLE` | `false` | Enable for MinIO / path-style S3 endpoints. |
+| `S3_KEY_PREFIX` | `project-change-desk/prod` | Optional object key prefix. |
+| `GROQ_API_KEY` | — | Backend-only Groq API key. |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq model identifier used for structured comparison. |
+| `GROQ_TIMEOUT_MS` | `30000` | Timeout per AI comparison request (ms). |
+| `GROQ_MAX_RETRIES` | `1` | Retry count for transient/malformed responses (`0`–`3`). |
+
+### Frontend (`apps/web`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `VITE_API_BASE_URL` | `/api` | Public API base URL. Local dev uses `/api` via Vite proxy; separate-domain production sets `https://<api-domain>/api`. **Never** place secrets or API keys in `VITE_*` variables. |
+
+---
+
+## Database Setup and Prisma Migrations
+
+1. Create separate development and test databases:
    ```bash
    createdb -h 127.0.0.1 -p 5432 project_change_desk
    createdb -h 127.0.0.1 -p 5432 project_change_desk_test
    ```
-2. Run Prisma migrations and generate client:
+2. Generate the Prisma client and apply migrations:
    ```bash
-   npx --workspace=apps/api prisma migrate dev
-   npx --workspace=apps/api prisma generate
+   npm run prisma:generate --workspace=apps/api
+   npm run db:migrate
    ```
-3. Seed fictional development organisations (`Organisation Alpha` — Cedar Heights v1/v2; `Organisation Beta` — Maple Court v1):
+3. Populate synthetic development data (`Organisation Alpha` — Cedar Heights; `Organisation Beta` — Maple Court):
    ```bash
    npm run db:seed
    ```
-   The seed script is idempotent and **refuses to execute when `NODE_ENV=production`**.
+4. For production databases, apply existing migrations non-destructively:
+   ```bash
+   npm run db:deploy
+   ```
+   Never run `prisma migrate reset` or destructive schema commands against production data.
 
-## Running Locally
+---
 
-Start the backend API and frontend dev server in separate terminals:
+## Running the Application
+
+Start both services in separate terminals:
 
 ```bash
 # Terminal 1 — Backend API (http://127.0.0.1:4000)
@@ -84,9 +384,51 @@ npm run dev:api
 npm run dev:web
 ```
 
-### Seeded Development Accounts
+---
 
-Use any email below with the `SEED_DEFAULT_PASSWORD` configured in your local `apps/api/.env`. In local dev (`import.meta.env.DEV`), `http://127.0.0.1:5173/dev/accounts` provides a reference list (excluded from production builds).
+## Testing and Build Commands
+
+```bash
+npm run typecheck:all   # TypeScript checks for apps/api and apps/web
+npm run test:api        # Vitest + Supertest suite against TEST_DATABASE_URL (Groq mocked)
+npm run build:all       # Compiles apps/api (dist/) and builds apps/web (dist/)
+npm run start:api       # Starts compiled backend server (node apps/api/dist/server.js)
+```
+
+---
+
+## Deployment Guide
+
+### Frontend Deployment (Vercel)
+
+The frontend is deployed as its own Vercel project from this npm workspaces monorepo. The backend API must be deployed separately, and its public HTTPS URL supplied via `VITE_API_BASE_URL`.
+
+| Setting | Exact Value |
+|---|---|
+| **Framework Preset** | Vite |
+| **Root Directory** | `apps/web` |
+| **Install Command** | `npm install` |
+| **Build Command** | `npm run build` |
+| **Output Directory** | `dist` |
+| **Node.js Version** | `20.x` or `24.x` (`engines.node >=20.0.0`) |
+| **Environment Variable** | `VITE_API_BASE_URL=https://<your-api-domain>/api` |
+
+**SPA Routing:** [apps/web/vercel.json](apps/web/vercel.json) rewrites all client routes (`/login`, `/projects`, `/projects/:projectId`, `/documents`, `/changes`, `/review-desk`, `/notifications`, `/settings`) to `/index.html` so direct navigation and browser refreshes work reliably, and sets security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`).
+
+> When the Vercel frontend and Express API live on different HTTPS domains, configure `CORS_ORIGIN=https://<your-vercel-domain>`, `COOKIE_SECURE=true`, and `COOKIE_SAME_SITE=none` on the backend service.
+
+### Backend Deployment (Render or Docker)
+
+- **Render Blueprint:** Deploy [render.yaml](render.yaml) to provision the Node API service and managed PostgreSQL database. Configure `CORS_ORIGIN`, `GROQ_API_KEY`, and `S3_*` environment variables in the Render dashboard. Start command runs `npm run prisma:deploy --workspace=apps/api && node apps/api/dist/server.js`.
+- **Docker:** Build and run [apps/api/Dockerfile](apps/api/Dockerfile) (multi-stage Node 24 LTS Alpine, non-root `node` user, built-in `HEALTHCHECK` against `/api/health/live`).
+- **Persistent Object Storage:** On hosts with ephemeral filesystems, set `STORAGE_DRIVER=s3` with a private bucket (`S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_KEY_PREFIX`). All objects remain private and are served strictly through authenticated API download routes.
+- **Health Checks:** Point container/platform health checks to `/api/health` (readiness, verifies PostgreSQL) or `/api/health/live` (liveness).
+
+---
+
+## Demo Accounts
+
+When `npm run db:seed` is run locally, the following fictional accounts are created using the `SEED_DEFAULT_PASSWORD` set in your local `apps/api/.env` (never stored in the repository). In local development mode, `http://127.0.0.1:5173/dev/accounts` lists these accounts for quick reference; this route is excluded from production builds.
 
 | Organisation | Name | Email | Role |
 |---|---|---|---|
@@ -95,186 +437,3 @@ Use any email below with the `SEED_DEFAULT_PASSWORD` configured in your local `a
 | Organisation Alpha | Priya Sharma | `alpha.marketing@cedar.example` | Marketing |
 | Organisation Alpha | Rohan Mehta | `alpha.sales@cedar.example` | Sales |
 | Organisation Beta | Hannah Brooks | `beta.reviewer@maple.example` | Reviewer |
-
-## Testing & Verification
-
-```bash
-npm run typecheck:all   # TypeScript checks for apps/api and apps/web
-npm run build:all       # Compiles apps/api and builds apps/web production bundle
-npm run test:api        # Runs Vitest + Supertest suite against TEST_DATABASE_URL
-```
-
-## API Endpoint Summary
-
-| Method & Path | Auth / Role | Purpose |
-|---|---|---|
-| `GET /api/health` | Public | Server & database connectivity check |
-| `POST /api/auth/login` | Public | Verifies bcrypt credentials; issues HTTP-only JWT cookie + CSRF cookie |
-| `GET /api/auth/me` | Authenticated | Returns server-verified user, active membership & organisation |
-| `POST /api/auth/logout` | Authenticated + CSRF | Increments `tokenVersion` (server-side revocation) and clears cookies |
-| `GET /api/organisation/me` | Authenticated | Active organisation details and member list |
-| `GET /api/workspace/overview` | Authenticated | Org-scoped projects, documents, versions, role-filtered changes, notifications & audit logs |
-| `GET /api/projects` | Authenticated | Lists projects in caller's organisation |
-| `GET /api/projects/:projectId` | Authenticated | Fetches single project (404 if outside caller's org) |
-| `POST /api/projects/:projectId/documents` | **Designer only** + CSRF | Uploads `.txt` or text-based `.pdf` to create Document + immutable `v1.0` |
-| `GET /api/projects/:projectId/documents` | Authenticated | Lists documents for project in caller's org |
-| `GET /api/documents/:documentId` | Authenticated | Fetches single document (404 if outside caller's org) |
-| `GET /api/documents/:documentId/versions` | Authenticated | Lists versions and clauses for document in caller's org |
-| `POST /api/documents/:documentId/versions` | **Designer only** + CSRF | Appends immutable next version (`v2.0`, `v3.0`, …) with row lock safety |
-| `GET /api/documents/:documentId/versions/:versionId` | Authenticated | Fetches metadata & extracted text for a single version (no storage key exposed) |
-| `GET /api/documents/:documentId/versions/:versionId/download` | Authenticated | Streams original immutable file with `nosniff` and `attachment` headers |
-| `POST /api/documents/:documentId/versions/:versionId/compare` | **Designer only** + CSRF | Compares version against immediately preceding version via Groq; saves pending changes |
-| `POST /api/documents/:documentId/versions/:versionId/retry-comparison` | **Designer only** + CSRF | Retries a `failed` comparison without re-uploading or duplicating records |
-| `GET /api/documents/:documentId/versions/:versionId/comparison` | Authenticated | Returns comparison status, error message (if failed), timestamps & role-scoped counts |
-| `GET /api/documents/:documentId/versions/:versionId/changes` | Authenticated | Returns detected changes & impacts (Marketing/Sales see approved items only) |
-| `PATCH /api/notifications/:notificationId/read` | Authenticated + CSRF | Marks role-scoped notification as read |
-| `POST /api/notifications/read-all` | Authenticated + CSRF | Marks all caller role notifications as read |
-| `GET /api/changes` | Authenticated | Lists changes with optional `status`, `projectId`, `department`, `category`, `search` filters (Marketing/Sales locked to approved department impacts) |
-| `GET /api/changes/:changeId` | Authenticated | Fetches change detail & decisions (404 for cross-tenant or hidden pending/rejected changes) |
-| `GET /api/review-desk/history` | **Reviewer / Designer** | Returns permanent review decision history for the caller's organisation (403 for Marketing/Sales) |
-| `POST /api/changes/:changeId/decision` | **Reviewer only** + CSRF | Atomically approves (optional comment) or rejects (required reason ≥3 chars) a pending change inside a transaction with audit log & notifications |
-
-## Authentication, Tenant Isolation & RBAC Strategy
-
-- **Authentication:** Short-lived (`1h`) HS256 JWT stored exclusively in an `HttpOnly`, `SameSite=Lax` (`Secure` in production) cookie (`pcd_session`). Never stored in `localStorage`. Logout increments `User.tokenVersion` in PostgreSQL, invalidating previously issued tokens server-side.
-- **CSRF protection:** Double-submit cookie pattern (`pcd_csrf` cookie matched against `X-CSRF-Token` header) enforced on all authenticated mutating requests.
-- **Password hashing:** `bcryptjs` (cost factor 12) with constant-time dummy comparison on unknown emails and generic 401 messages to prevent account enumeration.
-- **Two-layer Multi-Tenant Isolation:**
-  1. **Application layer:** `authenticate` loads the active `Membership` from PostgreSQL and attaches verified `organisationId` to `req.auth`. All service queries filter strictly on `organisationId: req.auth.organisationId`, ignoring any client-supplied org ID and returning safe `404` for cross-tenant IDs.
-  2. **Database layer:** Tenant-owned models define `@@unique([id, organisationId])` and child models link via composite foreign keys `[parentId, organisationId]`. PostgreSQL rejects cross-organisation relationships at the constraint level.
-
-## Document Upload, Storage & Versioning (Phase 3)
-
-- **Supported formats:** UTF-8 `.txt` and text-based `.pdf` files only.
-- **Max upload size:** Configurable via `MAX_UPLOAD_SIZE_MB` (default `10` MB; enforced by both Multer and validation).
-- **Content validation & extraction (`apps/api/src/utils/fileExtractor.ts`):**
-  - Browser MIME types are never trusted. `.txt` files are screened against binary signatures (PDF, PNG, JPEG, GIF, ZIP/DOCX, EXE, ELF) and null bytes, then decoded with strict fatal UTF-8.
-  - `.pdf` files must contain the `%PDF-` magic signature and are parsed via `unpdf`. Corrupted PDFs return `400`; scanned/image-only PDFs with no extractable text return `422 PDF_NO_EXTRACTABLE_TEXT`.
-  - Original filenames are sanitized to prevent path traversal and unsafe header characters.
-  - Exact raw-byte `SHA-256` checksums are recorded per version.
-- **Storage abstraction (`apps/api/src/storage/`):**
-  - `DocumentStorage` interface isolates storage from controllers and services so object storage (S3/R2/GCS) can be added later without changing document logic.
-  - Development uses `LocalFileStorage` rooted at `LOCAL_UPLOAD_DIR` (default `apps/api/storage/uploads`, gitignored and outside `apps/web`).
-  - Keys use random UUIDs namespaced by `<organisationId>/<projectId>/<uuid>.<ext>` and are written with exclusive creation (`wx`, mode `0600`) so previous versions can never be overwritten. Physical paths and storage keys are never returned to clients.
-  - If a database transaction fails after storing bytes, the newly stored file is deleted to maintain consistency.
-- **Concurrency-safe versioning:** Appending a revision locks the parent `Document` row (`SELECT ... FOR UPDATE`) inside a Prisma transaction before assigning `v2.0`, `v3.0`, etc., backed by unique constraints on `(documentId, versionIndex)` and `(documentId, versionNumber)`.
-
-### Role Permission Matrix
-
-| Capability | Designer | Reviewer | Marketing | Sales |
-|---|---|---|---|---|
-| Read org projects, documents & versions | Yes | Yes | Yes | Yes |
-| Upload documents / new revisions | Yes | No (403) | No (403) | No (403) |
-| Download original stored versions (own org) | Yes | Yes | Yes | Yes |
-| View pending changes | Yes | Yes | No | No |
-| Approve / reject changes | No (403) | Yes | No (403) | No (403) |
-| View approved Marketing changes | Yes | Yes | Yes | No |
-| View approved Sales changes | Yes | Yes | No | Yes |
-| Receive role-scoped notifications | Yes | Yes | Yes | Yes |
-
-## AI Document Comparison (Phase 4 — Groq)
-
-- **Backend-only Groq integration (`apps/api/src/ai/`):**
-  - `groq.client.ts`: Official `groq-sdk` initialised solely on the backend from `GROQ_API_KEY` with configurable `GROQ_TIMEOUT_MS` (default `30000`). Missing keys return `503 AI_NOT_CONFIGURED` cleanly without crashing the server.
-  - `comparison.prompt.ts`: Wraps extracted document text inside explicit data delimiters and instructs the model to treat documents strictly as untrusted data (prompt-injection resistance). Never sends storage keys or filesystem paths.
-  - `comparison.schema.ts`: Strict Zod schema validating `changeType` (`added`, `removed`, `modified`, `unchanged`), `category`, `section`, `oldValue`, `newValue`, `oldEvidence`, `newEvidence`, `description`, `confidence` (`0..1`), `uncertainty`, `impactType` (`direct`/`inferred`), and supported departments (`Design`, `Marketing`, `Sales`, `Commercial`).
-  - `comparison.provider.ts`: Uses Groq Chat Completions JSON object mode (`response_format: { type: "json_object" }`, `temperature: 0`, `signal`), retries up to `GROQ_MAX_RETRIES` times on malformed JSON or schema mismatches, deduplicates identical entries, and never logs API keys or document text.
-- **Comparison workflow (`apps/api/src/services/comparison.service.ts`):**
-  - Baseline `v1.0` cannot be compared (`400`).
-  - `v2.0` compares against `v1.0`; `v3.0` compares against `v2.0` (always the immediately preceding version).
-  - Status lifecycle on `DocumentVersion`: `awaiting_comparison` → `processing` → `compared` (or `failed`).
-  - Duplicate comparisons return `409 Conflict`. Failed comparisons preserve the uploaded file and previous version intact and can be retried via `POST .../retry-comparison` with zero duplicate records.
-  - All detected changes are saved with `status: "pending"` (or `"unchanged"`) — **never automatically approved**. Marketing and Sales never see pending AI detections.
-
-### Required Environment Variables for Live Groq
-
-```env
-GROQ_API_KEY=your-groq-api-key
-GROQ_MODEL=openai/gpt-oss-120b
-GROQ_TIMEOUT_MS=30000
-GROQ_MAX_RETRIES=1
-```
-
-### Manual Live Groq Integration Test
-
-Automated tests (`npm run test:api`) mock Groq so zero API credits are consumed. To verify a real Groq comparison:
-
-1. Set a valid `GROQ_API_KEY` and `GROQ_MODEL` (default `openai/gpt-oss-120b`) in `apps/api/.env`.
-2. Restart the API server (`npm run dev:api`).
-3. Sign in on `http://127.0.0.1:5173/login` as the Alpha Designer (`alpha.designer@cedar.example`).
-4. Open **Cedar Heights → Documents**, upload a new project document (`.txt` or text-based `.pdf`) as `v1.0`.
-5. Click **New version** on that document and upload a revised version (`v2.0`) changing a facade material, area, or possession date.
-6. Click **Compare with previous**. Verify the comparison completes, transitions to **Compared**, and lists grounded changes under **Change Timeline** as **Pending review**.
-7. Verify an Alpha Marketing account does **not** see those pending detections.
-
-## Review Desk & Approval Workflow (Phase 5)
-
-- **Approval / Rejection Lifecycle:**
-  - `pending` → `approved` (optional reviewer comment) or `rejected` (required reason ≥ 3 characters).
-  - Enforced atomically via conditional `updateMany` inside a PostgreSQL `$transaction` so concurrent or duplicate/conflicting decisions return `409 Conflict`.
-  - Every decision creates a permanent `ReviewDecision` record and `AuditLog` entry (decisions and rejected changes are never deleted).
-- **Notifications (in-app only):**
-  - Comparison completed with pending changes → notifies `reviewer`.
-  - Change **approved** → notifies `designer` plus **only** impacted `marketing` / `sales` roles.
-  - Change **rejected** → notifies `designer` **only** (never `marketing` or `sales`).
-- **Department Visibility Rules (enforced server-side):**
-  - `Designer` & `Reviewer`: view org projects, documents, versions, pending/approved/rejected changes, and Review History.
-  - `Marketing`: views **only** `approved` changes affecting `Marketing` across `/api/changes`, `/api/changes/:changeId`, `/api/workspace/overview`, and notifications; blocked from `/api/review-desk/history` (`403`) and `POST .../decision` (`403`).
-  - `Sales`: views **only** `approved` changes affecting `Sales`; blocked from pending/rejected changes and review history.
-- **Database migration:** Added `change_rejected` value to the `NotificationType` enum (`20261221081507_add_change_rejected_notification`), applied to both `project_change_desk` and `project_change_desk_test`.
-
-## Known Limitations
-
-- **Cloud credentials not provisioned locally:** Production deployment manifests (`render.yaml`, `apps/web/vercel.json`, `apps/api/Dockerfile`) and the S3-compatible storage adapter (`STORAGE_DRIVER=s3`) are implemented and verified by automated unit/security tests, but live cloud deployment (Render, Vercel, managed PostgreSQL, S3/R2) requires your provider accounts and secrets.
-- **OCR:** Scanned image-only PDFs without embedded text are rejected rather than OCR-processed.
-
-## Production Deployment Guide (Phase 6)
-
-### 1. Security Hardening Summary
-- **HTTP-only JWT sessions + double-submit CSRF:** `COOKIE_SECURE=true` is enforced automatically when `NODE_ENV=production`. Set `COOKIE_SAME_SITE=none` when the frontend and API are deployed on different HTTPS domains (e.g. Vercel + Render); keep `lax` for same-site proxy setups. CSRF checks use `crypto.timingSafeEqual`.
-- **Rate limiting (`express-rate-limit`):**
-  - `POST /api/auth/login` — counts failed attempts only (`AUTH_RATE_LIMIT_MAX`, default `10` / 15 min) for brute-force protection.
-  - `POST .../compare` & `.../retry-comparison` — `AI_RATE_LIMIT_MAX` (default `20` / 15 min).
-  - `POST .../documents` & `.../versions` — `UPLOAD_RATE_LIMIT_MAX` (default `30` / 15 min).
-  - General `/api/*` — `API_RATE_LIMIT_MAX` (default `300` / 15 min; exempts `/api/health` and `/api/health/live`).
-- **Headers & proxy support:** Helmet (`nosniff`, `DENY` framing, `no-referrer`, `same-site` CORP, HSTS in production), `x-powered-by` disabled, configurable `TRUST_PROXY`, strict `CORS_ORIGIN` allowlist, and JSON body limits (`BODY_LIMIT=1mb`).
-- **Placeholder protection:** Server refuses to start in production if `JWT_SECRET` still starts with `replace-with-`, if `COOKIE_SAME_SITE=none` without HTTPS (`COOKIE_SECURE=true`), or if `STORAGE_DRIVER=s3` is missing bucket/credentials.
-
-### 2. Managed PostgreSQL & Migrations
-- Provision a managed PostgreSQL 16+ database (Render Postgres, Neon, Supabase, or RDS).
-- Append `?schema=public&sslmode=require` to the production `DATABASE_URL` when SSL/TLS is required by the host.
-- Apply committed migrations safely using:
-  ```bash
-  npm run db:deploy
-  ```
-- **Never** run `prisma migrate reset` or `prisma db push --force-reset` against production. The dev seed script (`npm run db:seed`) refuses to execute when `NODE_ENV=production`.
-
-### 3. Persistent Document Storage (S3 / Cloudflare R2 / Backblaze B2)
-- Local development uses `STORAGE_DRIVER=local` (stores files outside `apps/web` with `wx` exclusive creation and mode `0600`).
-- Ephemeral cloud hosts must configure `STORAGE_DRIVER=s3` along with `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` (for R2/B2/MinIO), `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_KEY_PREFIX`.
-- Objects are written privately with conditional `IfNoneMatch: "*"` (never overwriting historical versions) and streamed strictly through authenticated, tenant-scoped `GET /api/documents/:documentId/versions/:versionId/download`.
-
-### 4. Deploy Backend (Render Blueprint or Docker)
-- **Option A — Render:** Connect this repository and deploy via [render.yaml](render.yaml). Supply secret values (`CORS_ORIGIN`, `GROQ_API_KEY`, `S3_*`) in the Render dashboard.
-- **Option B — Docker:** Build and run [apps/api/Dockerfile](apps/api/Dockerfile) (Node 24 LTS Alpine, non-root `node` user, runs `prisma migrate deploy && node dist/server.js`).
-- **Health endpoints:**
-  - `GET /api/health/live` — lightweight liveness probe (process uptime, no DB hit).
-  - `GET /api/health` — readiness probe (verifies PostgreSQL `SELECT 1` and reports `storageDriver`).
-
-### 5. Deploy Frontend (Vercel / Static Host)
-- Set root directory to `apps/web`.
-- Build command: `npm run build`, output directory: `dist`.
-- Set `VITE_API_BASE_URL=https://<your-api-domain>/api` (never put backend secrets or `GROQ_API_KEY` in frontend env vars).
-- [apps/web/vercel.json](apps/web/vercel.json) configures SPA fallback rewrites so refreshing nested routes (`/projects/:id`, `/review-desk`, etc.) returns `index.html` cleanly, plus security headers.
-
-## Phased Roadmap
-
-- [x] **Phase 0** — Workspace inspection & architecture plan
-- [x] **Phase 1** — Project structure, editorial design system, app shell, login, role-aware navigation, Project Office & Project Dossier
-- [x] **Phase 2** — Express API, PostgreSQL + Prisma schema & migrations, idempotent seed, HTTP-only JWT auth + CSRF, server-side tenant isolation, RBAC & automated tests
-- [x] **Phase 3** — TXT & text-based PDF uploads, signature/text validation, SHA-256 checksums, immutable local storage abstraction, concurrent-safe versioning & download UI
-- [x] **Phase 4** — Backend-only Groq (`groq-sdk`) comparison engine, JSON mode + Zod validation, direct vs inferred impacts, failure/retry recovery, duplicate prevention & frontend comparison UI
-- [x] **Phase 5** — Functional Review Desk queue & filters, side-by-side comparison, approve/reject dialogs, atomic transactions, rejection notifications, Review History ledger & strict department visibility
-- [x] **Phase 5.5** — Dark split-panel login redesign and selective integration of supplied UI components (`Frame`/`Table`, `CodeComparison`, `FileTree`, `Highlighter`, `AnimatedCircularProgressBar`, `AnimatedList`, restrained Recharts donut & dotted bar charts)
-- [x] **Phase 5.6** — Interior UI refinement with dark charcoal sidebar (`#1D2422`), refined contrast & hierarchy across all workspace pages
-- [x] **Phase 6** — Production readiness, rate limiting, constant-time CSRF, Helmet/trust-proxy hardening, S3-compatible storage adapter, Render/Vercel/Docker deployment configs, health probes & security tests
