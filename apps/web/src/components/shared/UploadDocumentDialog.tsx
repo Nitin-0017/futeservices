@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, FileText, Upload, X } from "lucide-react";
+import { AnimatedCircularProgressBar } from "@/components/shared/AnimatedCircularProgressBar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -333,18 +334,19 @@ export function UploadDocumentDialog({
             />
           </div>
 
-          {/* Progress indicator */}
+          {/* Real XHR Upload Progress Indicator */}
           {submitting && (
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[12px] text-[#5E6560]">
-                <span>Uploading and extracting text…</span>
-                <span className="tabular-nums font-mono">{progress}%</span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEBE6]">
-                <div
-                  className="h-full bg-[#789581] transition-[width] duration-150"
-                  style={{ width: `${progress}%` }}
-                />
+            <div className="flex items-center gap-3.5 rounded-[8px] border border-[#DFE1DC] bg-[#F9F9F6] px-4 py-3">
+              <AnimatedCircularProgressBar value={progress} size={52} strokeWidth={5} />
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-[13px] font-medium text-[#252D2B]">
+                  {progress < 100
+                    ? "Uploading source document…"
+                    : "Extracting text and storing version…"}
+                </p>
+                <p className="text-[12px] text-[#777D77]">
+                  Calculating SHA-256 checksum and preserving immutable copy.
+                </p>
               </div>
             </div>
           )}

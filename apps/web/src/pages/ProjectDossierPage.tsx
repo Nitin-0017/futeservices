@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { CodeComparison } from "@/components/shared/CodeComparison";
 import { DeptBadge } from "@/components/shared/DeptBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -24,6 +25,15 @@ import { SectionHeading } from "@/components/shared/SectionHeading";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { UploadDocumentDialog } from "@/components/shared/UploadDocumentDialog";
 import { Button } from "@/components/ui/button";
+import { Frame, FramePanel } from "@/components/ui/frame";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   Tabs,
   TabsContent,
@@ -65,9 +75,16 @@ export function ProjectDossierPage() {
   const activeTab: DossierTab =
     rawTab && VALID_TABS.includes(rawTab) ? rawTab : "overview";
 
+  const versionParam = searchParams.get("version");
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(
-    null,
+    versionParam,
   );
+
+  useEffect(() => {
+    if (versionParam) {
+      setSelectedVersionId(versionParam);
+    }
+  }, [versionParam]);
   const [uploadNewOpen, setUploadNewOpen] = useState(false);
   const [revisionTargetDoc, setRevisionTargetDoc] =
     useState<ProjectDocument | null>(null);
@@ -274,60 +291,62 @@ export function ProjectDossierPage() {
                       : ""
                   }.`}
                 />
-                <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
-                  <table className="w-full text-left text-[13.5px]">
-                    <thead>
-                      <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                        <th className="px-5 py-2.5">Attribute</th>
-                        <th className="px-5 py-2.5">
-                          Baseline ({project.baselineVersionNumber})
-                        </th>
-                        {project.latestVersionNumber !==
-                          project.baselineVersionNumber &&
-                          canSeePendingDetails && (
-                            <th className="px-5 py-2.5">
-                              Revised ({project.latestVersionNumber})
-                            </th>
-                          )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#DFE1DC]">
-                      {buildSpecRows(projectVersions).map((row) => (
-                        <tr key={row.label} className="hover:bg-[#F9F9F6]">
-                          <td className="px-5 py-3 font-medium text-[#252D2B]">
-                            <span className="block">{row.label}</span>
-                            <span className="font-mono text-[11px] font-normal text-[#949993]">
-                              {row.sectionRef}
-                            </span>
-                          </td>
-                          <td className="px-5 py-3 tabular-nums text-[#5E6560]">
-                            {row.baseline}
-                          </td>
+                <Frame spacing="xs">
+                  <FramePanel>
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="hover:bg-[#F9F9F6]">
+                          <TableHead>Attribute</TableHead>
+                          <TableHead>
+                            Baseline ({project.baselineVersionNumber})
+                          </TableHead>
                           {project.latestVersionNumber !==
                             project.baselineVersionNumber &&
                             canSeePendingDetails && (
-                              <td className="px-5 py-3 tabular-nums">
-                                <span
-                                  className={
-                                    row.changed
-                                      ? "font-medium text-[#252D2B]"
-                                      : "text-[#777D77]"
-                                  }
-                                >
-                                  {row.latest}
-                                </span>
-                                {row.changed && (
-                                  <span className="ml-2 inline-flex items-center rounded-[4px] bg-[#F8F2E6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#7F5B20]">
-                                    Pending
-                                  </span>
-                                )}
-                              </td>
+                              <TableHead>
+                                Revised ({project.latestVersionNumber})
+                              </TableHead>
                             )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {buildSpecRows(projectVersions).map((row) => (
+                          <TableRow key={row.label}>
+                            <TableCell className="font-medium text-[#252D2B]">
+                              <span className="block">{row.label}</span>
+                              <span className="font-mono text-[11px] font-normal text-[#949993]">
+                                {row.sectionRef}
+                              </span>
+                            </TableCell>
+                            <TableCell className="tabular-nums text-[#5E6560]">
+                              {row.baseline}
+                            </TableCell>
+                            {project.latestVersionNumber !==
+                              project.baselineVersionNumber &&
+                              canSeePendingDetails && (
+                                <TableCell className="tabular-nums">
+                                  <span
+                                    className={
+                                      row.changed
+                                        ? "font-medium text-[#252D2B]"
+                                        : "text-[#777D77]"
+                                    }
+                                  >
+                                    {row.latest}
+                                  </span>
+                                  {row.changed && (
+                                    <span className="ml-2 inline-flex items-center rounded-[4px] bg-[#F8F2E6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#7F5B20]">
+                                      Pending
+                                    </span>
+                                  )}
+                                </TableCell>
+                              )}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </FramePanel>
+                </Frame>
               </section>
 
               {/* Change Summary Callout */}
@@ -673,27 +692,27 @@ export function ProjectDossierPage() {
             description="Complete chronological ledger of issued baselines and revised submissions."
           />
 
-          <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                    <th className="px-5 py-3">Version</th>
-                    <th className="px-5 py-3">File</th>
-                    <th className="px-5 py-3">Change note</th>
-                    <th className="px-5 py-3">Uploaded by</th>
-                    <th className="px-5 py-3 text-right">Date & actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#DFE1DC]">
+          <Frame spacing="xs">
+            <FramePanel>
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-[#F9F9F6]">
+                    <TableHead>Version</TableHead>
+                    <TableHead>File</TableHead>
+                    <TableHead>Change note</TableHead>
+                    <TableHead>Uploaded by</TableHead>
+                    <TableHead className="text-right">Date & actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {projectVersions.map((ver) => (
-                    <tr key={ver.id} className="hover:bg-[#F9F9F6]">
-                      <td className="px-5 py-3.5 align-top">
+                    <TableRow key={ver.id}>
+                      <TableCell>
                         <span className="inline-flex rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[12px] font-medium text-[#252D2B]">
                           {ver.versionNumber}
                         </span>
-                      </td>
-                      <td className="px-5 py-3.5 align-top">
+                      </TableCell>
+                      <TableCell>
                         <button
                           type="button"
                           onClick={() => {
@@ -708,14 +727,14 @@ export function ProjectDossierPage() {
                           {ver.fileType.toUpperCase()} ·{" "}
                           {formatFileSize(ver.fileSizeBytes)}
                         </p>
-                      </td>
-                      <td className="px-5 py-3.5 align-top text-[13px] text-[#5E6560] max-w-md">
+                      </TableCell>
+                      <TableCell className="text-[#5E6560] max-w-md">
                         {ver.note}
-                      </td>
-                      <td className="px-5 py-3.5 align-top text-[13px] text-[#252D2B] whitespace-nowrap">
+                      </TableCell>
+                      <TableCell className="text-[#252D2B] whitespace-nowrap">
                         {ver.uploadedByName}
-                      </td>
-                      <td className="px-5 py-3.5 align-top text-right whitespace-nowrap">
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
                         <p className="tabular-nums text-[12.5px] text-[#777D77]">
                           {formatDateTime(ver.uploadedAt)}
                         </p>
@@ -732,13 +751,13 @@ export function ProjectDossierPage() {
                             <span>Download</span>
                           </a>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                </TableBody>
+              </Table>
+            </FramePanel>
+          </Frame>
         </TabsContent>
 
         {/* CHANGE TIMELINE & COMPARISON PREVIEW */}
@@ -843,26 +862,26 @@ export function ProjectDossierPage() {
               }
             />
           ) : (
-            <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                      <th className="px-5 py-3">Change</th>
-                      <th className="px-4 py-3">Decision</th>
-                      <th className="px-4 py-3">Reviewer</th>
-                      <th className="px-4 py-3">Comment</th>
-                      <th className="px-5 py-3 text-right">Decided</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#DFE1DC]">
+            <Frame spacing="xs">
+              <FramePanel>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-[#F9F9F6]">
+                      <TableHead>Change</TableHead>
+                      <TableHead>Decision</TableHead>
+                      <TableHead>Reviewer</TableHead>
+                      <TableHead>Comment</TableHead>
+                      <TableHead className="text-right">Decided</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {projectReviews.map((review) => {
                       const related = projectChanges.find(
                         (c) => c.id === review.changeId,
                       );
                       return (
-                        <tr key={review.id} className="hover:bg-[#F9F9F6]">
-                          <td className="px-5 py-3.5 align-top">
+                        <TableRow key={review.id}>
+                          <TableCell>
                             <p className="font-medium text-[#252D2B]">
                               {related?.summary ?? "Detected change"}
                             </p>
@@ -871,31 +890,31 @@ export function ProjectDossierPage() {
                                 {related.fromVersionNumber} → {related.toVersionNumber}
                               </p>
                             )}
-                          </td>
-                          <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
                             <StatusBadge status={review.decision} />
-                          </td>
-                          <td className="px-4 py-3.5 align-top">
+                          </TableCell>
+                          <TableCell>
                             <p className="font-medium text-[#252D2B]">
                               {review.reviewerName}
                             </p>
                             <p className="font-mono text-[11px] text-[#777D77]">
                               {review.reviewerEmail}
                             </p>
-                          </td>
-                          <td className="px-4 py-3.5 align-top text-[#5E6560] max-w-xs">
+                          </TableCell>
+                          <TableCell className="text-[#5E6560] max-w-xs">
                             {review.comment || "—"}
-                          </td>
-                          <td className="px-5 py-3.5 align-top text-right tabular-nums text-[12px] text-[#777D77] whitespace-nowrap">
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-[12px] text-[#777D77] whitespace-nowrap">
                             {formatDateTime(review.decidedAt)}
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                  </TableBody>
+                </Table>
+              </FramePanel>
+            </Frame>
           )}
         </TabsContent>
 
@@ -1126,35 +1145,16 @@ function ChangeEvidenceCard({
       {expanded && (
         <div className="border-t border-[#DFE1DC] bg-[#F9F9F6]/60 px-5 py-5 space-y-5">
           {/* Source Document Quotes Side-by-Side */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-[8px] border border-[#DFE1DC] bg-white p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                <span>Original · {change.fromVersionNumber}</span>
-                <span className="font-mono">
-                  {change.originalEvidence.sectionRef}
-                </span>
-              </div>
-              <p className="rounded-[5px] bg-[#F7EAE8]/70 px-2.5 py-1.5 font-mono text-[12.5px] text-[#5C2B24]">
-                {change.originalEvidence.quote
-                  ? `“${change.originalEvidence.quote}”`
-                  : "No matching clause in previous version."}
-              </p>
-            </div>
-
-            <div className="rounded-[8px] border border-[#DFE1DC] bg-white p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                <span>Revised · {change.toVersionNumber}</span>
-                <span className="font-mono">
-                  {change.revisedEvidence.sectionRef}
-                </span>
-              </div>
-              <p className="rounded-[5px] bg-[#EBF1EC] px-2.5 py-1.5 font-mono text-[12.5px] text-[#24432E]">
-                {change.revisedEvidence.quote
-                  ? `“${change.revisedEvidence.quote}”`
-                  : "Clause removed or absent in revised version."}
-              </p>
-            </div>
-          </div>
+          <CodeComparison
+            beforeLabel={`Original · ${change.fromVersionNumber}`}
+            afterLabel={`Revised · ${change.toVersionNumber}`}
+            beforeValue={change.previousValue}
+            afterValue={change.newValue}
+            beforeEvidence={change.originalEvidence.quote}
+            afterEvidence={change.revisedEvidence.quote}
+            sectionRef={change.originalEvidence.sectionRef}
+            changeType={change.changeType}
+          />
 
           {/* Explicit Document Fact vs Confidence & Uncertainty */}
           <div className="flex flex-col gap-2 rounded-[8px] border border-[#DFE1DC] bg-white px-4 py-3 text-[13px] sm:flex-row sm:items-start sm:justify-between">

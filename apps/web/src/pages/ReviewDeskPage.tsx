@@ -11,8 +11,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import { CodeComparison } from "@/components/shared/CodeComparison";
 import { DeptBadge } from "@/components/shared/DeptBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { Highlighter } from "@/components/shared/Highlighter";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -24,9 +26,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Frame, FramePanel } from "@/components/ui/frame";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
@@ -417,18 +428,18 @@ export function ReviewDeskPage() {
           ) : (
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.05fr_0.95fr]">
               {/* Queue Data Table */}
-              <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet h-fit">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[13px]">
-                    <thead>
-                      <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                        <th className="px-4 py-2.5">Change</th>
-                        <th className="px-3 py-2.5">Departments</th>
-                        <th className="px-3 py-2.5 text-right">Confidence</th>
-                        <th className="px-4 py-2.5 text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#DFE1DC]">
+              <Frame spacing="xs" className="h-fit">
+                <FramePanel>
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-[#F9F9F6]">
+                        <TableHead>Change</TableHead>
+                        <TableHead>Departments</TableHead>
+                        <TableHead className="text-right">Confidence</TableHead>
+                        <TableHead className="text-right">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {changes.map((item) => {
                         const isSelected = selectedChange?.id === item.id;
                         const confPct =
@@ -436,16 +447,16 @@ export function ReviewDeskPage() {
                             ? `${Math.round(item.confidenceScore * 100)}%`
                             : item.confidence;
                         return (
-                          <tr
+                          <TableRow
                             key={item.id}
                             onClick={() => setSelectedChangeId(item.id)}
-                            className={`cursor-pointer transition-colors ${
+                            className={`cursor-pointer ${
                               isSelected
-                                ? "bg-[#EBF0EC]/65"
+                                ? "bg-[#EBF0EC]/65 hover:bg-[#EBF0EC]/75"
                                 : "hover:bg-[#F9F9F6]"
                             }`}
                           >
-                            <td className="px-4 py-3 align-top">
+                            <TableCell>
                               <p className="font-medium leading-snug text-[#252D2B]">
                                 {item.summary}
                               </p>
@@ -464,8 +475,8 @@ export function ReviewDeskPage() {
                                 {item.category ?? item.attribute} ·{" "}
                                 {formatShortDate(item.detectedAt)}
                               </p>
-                            </td>
-                            <td className="px-3 py-3 align-top">
+                            </TableCell>
+                            <TableCell>
                               <div className="flex flex-wrap gap-1">
                                 {item.impacts.length > 0 ? (
                                   item.impacts.map((imp) => (
@@ -480,20 +491,20 @@ export function ReviewDeskPage() {
                                   </span>
                                 )}
                               </div>
-                            </td>
-                            <td className="px-3 py-3 align-top text-right tabular-nums text-[12px] text-[#5E6560] whitespace-nowrap">
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums text-[12px] text-[#5E6560] whitespace-nowrap">
                               {confPct}
-                            </td>
-                            <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                            </TableCell>
+                            <TableCell className="text-right whitespace-nowrap">
                               <StatusBadge status={item.status} />
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         );
                       })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                    </TableBody>
+                  </Table>
+                </FramePanel>
+              </Frame>
 
               {/* Detail & Side-by-Side Evidence Panel */}
               {selectedChange && (
@@ -576,46 +587,30 @@ export function ReviewDeskPage() {
 
                   {/* Old vs New Side-by-Side Comparison */}
                   <div className="space-y-2">
-                    <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                      Old vs new comparison
-                    </p>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="rounded-[8px] border border-[#E2C3BE] bg-[#F7EAE8]/55 p-3 space-y-1.5">
-                        <p className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#843B32]">
-                          Previous · {selectedChange.fromVersionNumber}
-                        </p>
-                        <p className="text-[13.5px] font-medium text-[#252D2B]">
-                          {selectedChange.previousValue || (
-                            <span className="italic text-[#777D77]">
-                              Not present
-                            </span>
-                          )}
-                        </p>
-                        <p className="rounded-[5px] bg-white/80 px-2 py-1.5 font-mono text-[11.5px] text-[#5C2B24]">
-                          {selectedChange.originalEvidence.quote
-                            ? `“${selectedChange.originalEvidence.quote}”`
-                            : "Exact evidence unavailable in previous document."}
-                        </p>
-                      </div>
-
-                      <div className="rounded-[8px] border border-[#C5D6C8] bg-[#EBF1EC]/65 p-3 space-y-1.5">
-                        <p className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#31563C]">
-                          Revised · {selectedChange.toVersionNumber}
-                        </p>
-                        <p className="text-[13.5px] font-medium text-[#252D2B]">
-                          {selectedChange.newValue || (
-                            <span className="italic text-[#843B32]">
-                              Removed
-                            </span>
-                          )}
-                        </p>
-                        <p className="rounded-[5px] bg-white/80 px-2 py-1.5 font-mono text-[11.5px] text-[#24432E]">
-                          {selectedChange.revisedEvidence.quote
-                            ? `“${selectedChange.revisedEvidence.quote}”`
-                            : "Exact evidence unavailable in revised document."}
-                        </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
+                        Old vs new comparison
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                        <Highlighter tone="red">
+                          {selectedChange.previousValue || "Not present"}
+                        </Highlighter>
+                        <span className="text-[#949993]">→</span>
+                        <Highlighter tone="sage">
+                          {selectedChange.newValue || "Removed"}
+                        </Highlighter>
                       </div>
                     </div>
+                    <CodeComparison
+                      beforeLabel={`Previous · ${selectedChange.fromVersionNumber}`}
+                      afterLabel={`Revised · ${selectedChange.toVersionNumber}`}
+                      beforeValue={selectedChange.previousValue}
+                      afterValue={selectedChange.newValue}
+                      beforeEvidence={selectedChange.originalEvidence.quote}
+                      afterEvidence={selectedChange.revisedEvidence.quote}
+                      sectionRef={selectedChange.originalEvidence.sectionRef}
+                      changeType={selectedChange.changeType}
+                    />
                   </div>
 
                   {/* Explanation, Confidence & Uncertainty */}
@@ -636,7 +631,12 @@ export function ReviewDeskPage() {
                     {selectedChange.uncertainty && (
                       <p className="flex items-start gap-1.5 text-[#7F5B20]">
                         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>Uncertainty: {selectedChange.uncertainty}</span>
+                        <span>
+                          <Highlighter tone="amber" action="underline">
+                            Uncertainty
+                          </Highlighter>
+                          : {selectedChange.uncertainty}
+                        </span>
                       </p>
                     )}
                   </div>
@@ -699,22 +699,22 @@ export function ReviewDeskPage() {
               description="Once a Reviewer approves or rejects a pending change, the permanent decision record will appear here."
             />
           ) : (
-            <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                      <th className="px-4 py-2.5">Change & document</th>
-                      <th className="px-3 py-2.5">Transition</th>
-                      <th className="px-3 py-2.5">Reviewer</th>
-                      <th className="px-3 py-2.5">Comment</th>
-                      <th className="px-4 py-2.5 text-right">Decided</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#DFE1DC]">
+            <Frame spacing="xs">
+              <FramePanel>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-[#F9F9F6]">
+                      <TableHead>Change & document</TableHead>
+                      <TableHead>Transition</TableHead>
+                      <TableHead>Reviewer</TableHead>
+                      <TableHead>Comment</TableHead>
+                      <TableHead className="text-right">Decided</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {history.map((entry) => (
-                      <tr key={entry.id} className="hover:bg-[#F9F9F6]">
-                        <td className="px-4 py-3 align-top">
+                      <TableRow key={entry.id}>
+                        <TableCell>
                           <p className="font-medium text-[#252D2B]">
                             {entry.changeSummary}
                           </p>
@@ -724,8 +724,8 @@ export function ReviewDeskPage() {
                               {entry.fromVersionNumber}→{entry.toVersionNumber}
                             </span>
                           </p>
-                        </td>
-                        <td className="px-3 py-3 align-top whitespace-nowrap">
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span className="text-[11.5px] text-[#949993]">
                               Pending
@@ -733,27 +733,27 @@ export function ReviewDeskPage() {
                             <span className="text-[#C9CCC6]">→</span>
                             <StatusBadge status={entry.decision} />
                           </div>
-                        </td>
-                        <td className="px-3 py-3 align-top">
+                        </TableCell>
+                        <TableCell>
                           <p className="font-medium text-[#252D2B]">
                             {entry.reviewerName}
                           </p>
                           <p className="font-mono text-[11px] text-[#777D77]">
                             {entry.reviewerEmail}
                           </p>
-                        </td>
-                        <td className="px-3 py-3 align-top text-[#5E6560] max-w-xs">
+                        </TableCell>
+                        <TableCell className="text-[#5E6560] max-w-xs">
                           {entry.comment || "—"}
-                        </td>
-                        <td className="px-4 py-3 align-top text-right tabular-nums text-[12px] text-[#777D77] whitespace-nowrap">
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums text-[12px] text-[#777D77] whitespace-nowrap">
                           {formatDateTime(entry.decidedAt)}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                  </TableBody>
+                </Table>
+              </FramePanel>
+            </Frame>
           )}
         </TabsContent>
       </Tabs>

@@ -11,15 +11,26 @@ import {
   Upload,
   Users,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { AnimatedList } from "@/components/shared/AnimatedList";
 import { DeptBadge } from "@/components/shared/DeptBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { FileTree, type TreeViewElement } from "@/components/shared/FileTree";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PhaseNotice } from "@/components/shared/PhaseNotice";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { UploadDocumentDialog } from "@/components/shared/UploadDocumentDialog";
 import { Button } from "@/components/ui/button";
+import { Frame, FramePanel } from "@/components/ui/frame";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import {
@@ -31,6 +42,7 @@ import {
 import type { ProjectDocument } from "@/types/domain";
 
 export function DocumentsPage() {
+  const navigate = useNavigate();
   const {
     user,
     organisation,
@@ -55,6 +67,57 @@ export function DocumentsPage() {
     const latest = versions[0];
     return { doc, project, versions, latest };
   });
+
+  const versionRouteMap = new Map<string, string>();
+  const initialExpandedIds: string[] = [`org:${organisation.id}`];
+
+  const treeElements: TreeViewElement[] = [
+    {
+      id: `org:${organisation.id}`,
+      name: organisation.name,
+      type: "folder",
+      isSelectable: false,
+      children: projects.map((project) => {
+        const projKey = `proj:${project.id}`;
+        initialExpandedIds.push(projKey);
+        const projDocs = documents.filter((d) => d.projectId === project.id);
+        return {
+          id: projKey,
+          name: project.name,
+          meta: project.code,
+          type: "folder" as const,
+          isSelectable: false,
+          children: projDocs.map((doc) => {
+            const docKey = `doc:${doc.id}`;
+            initialExpandedIds.push(docKey);
+            const docVersions = documentVersions
+              .filter((v) => v.documentId === doc.id)
+              .sort((a, b) => b.versionIndex - a.versionIndex);
+            return {
+              id: docKey,
+              name: doc.title,
+              meta: `${docVersions.length}v`,
+              type: "folder" as const,
+              isSelectable: false,
+              children: docVersions.map((ver) => {
+                const verKey = `ver:${ver.id}`;
+                versionRouteMap.set(
+                  verKey,
+                  `/projects/${project.id}?tab=documents&version=${ver.id}`,
+                );
+                return {
+                  id: verKey,
+                  name: ver.fileName,
+                  meta: ver.versionNumber,
+                  type: "file" as const,
+                };
+              }),
+            };
+          }),
+        };
+      }),
+    },
+  ];
 
   return (
     <div className="space-y-8">
@@ -95,100 +158,116 @@ export function DocumentsPage() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13.5px]">
-              <thead>
-                <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                  <th className="px-5 py-3">Document name</th>
-                  <th className="px-5 py-3">Project</th>
-                  <th className="px-5 py-3">Type</th>
-                  <th className="px-5 py-3">Latest version</th>
-                  <th className="px-5 py-3">Last uploaded by</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DFE1DC]">
-                {rows.map(({ doc, project, latest, versions }) => (
-                  <tr key={doc.id} className="hover:bg-[#F9F9F6]">
-                    <td className="px-5 py-3.5">
-                      <Link
-                        to={`/projects/${doc.projectId}?tab=documents`}
-                        className="group block"
-                      >
-                        <p className="font-medium text-[#252D2B] group-hover:text-[#385141]">
-                          {doc.title}
-                        </p>
-                        <p className="mt-0.5 text-[12px] text-[#777D77]">
-                          {doc.category} · {versions.length}{" "}
-                          {versions.length === 1 ? "version" : "versions"}
-                        </p>
-                      </Link>
-                    </td>
-                    <td className="px-5 py-3.5 text-[#5E6560]">
-                      {project?.name ?? "—"}
-                    </td>
-                    <td className="px-5 py-3.5 font-mono text-[12px] text-[#5E6560]">
-                      {latest ? latest.fileType.toUpperCase() : "—"}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      {latest ? (
-                        <div>
-                          <span className="inline-flex rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[12px] font-medium text-[#252D2B]">
-                            {latest.versionNumber}
-                          </span>
-                          <p className="mt-0.5 text-[11.5px] tabular-nums text-[#949993]">
-                            {formatFileSize(latest.fileSizeBytes)}
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[270px_1fr]">
+          <aside className="space-y-2.5">
+            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
+              Repository navigator
+            </p>
+            <FileTree
+              elements={treeElements}
+              initialExpandedIds={initialExpandedIds}
+              onSelect={(element) => {
+                const href = versionRouteMap.get(element.id);
+                if (href) navigate(href);
+              }}
+            />
+          </aside>
+
+          <Frame spacing="xs" className="h-fit min-w-0">
+            <FramePanel>
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-[#F9F9F6]">
+                    <TableHead>Document name</TableHead>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Latest version</TableHead>
+                    <TableHead>Last uploaded by</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map(({ doc, project, latest, versions }) => (
+                    <TableRow key={doc.id}>
+                      <TableCell>
+                        <Link
+                          to={`/projects/${doc.projectId}?tab=documents`}
+                          className="group block"
+                        >
+                          <p className="font-medium text-[#252D2B] group-hover:text-[#385141]">
+                            {doc.title}
                           </p>
-                        </div>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-[#5E6560]">
-                      <p className="text-[13px] text-[#252D2B]">
-                        {latest?.uploadedByName ?? "—"}
-                      </p>
-                      <p className="text-[11.5px] tabular-nums text-[#949993]">
-                        {latest ? formatDateTime(latest.uploadedAt) : ""}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
-                        {isDesigner && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setRevisionTargetDoc(doc)}
-                          >
-                            <Upload className="h-3.5 w-3.5" />
-                            <span>New version</span>
-                          </Button>
+                          <p className="mt-0.5 text-[12px] text-[#777D77]">
+                            {doc.category} · {versions.length}{" "}
+                            {versions.length === 1 ? "version" : "versions"}
+                          </p>
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-[#5E6560]">
+                        {project?.name ?? "—"}
+                      </TableCell>
+                      <TableCell className="font-mono text-[12px] text-[#5E6560]">
+                        {latest ? latest.fileType.toUpperCase() : "—"}
+                      </TableCell>
+                      <TableCell>
+                        {latest ? (
+                          <div>
+                            <span className="inline-flex rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[12px] font-medium text-[#252D2B]">
+                              {latest.versionNumber}
+                            </span>
+                            <p className="mt-0.5 text-[11.5px] tabular-nums text-[#949993]">
+                              {formatFileSize(latest.fileSizeBytes)}
+                            </p>
+                          </div>
+                        ) : (
+                          "—"
                         )}
-                        {latest?.hasStoredFile && (
-                          <Button variant="ghost" size="sm" asChild>
-                            <a
-                              href={api.getVersionDownloadUrl(doc.id, latest.id)}
-                              download
-                              title="Download latest original file"
+                      </TableCell>
+                      <TableCell className="text-[#5E6560]">
+                        <p className="text-[13px] text-[#252D2B]">
+                          {latest?.uploadedByName ?? "—"}
+                        </p>
+                        <p className="text-[11.5px] tabular-nums text-[#949993]">
+                          {latest ? formatDateTime(latest.uploadedAt) : ""}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          {isDesigner && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setRevisionTargetDoc(doc)}
                             >
-                              <Download className="h-3.5 w-3.5" />
-                              <span>Download</span>
-                            </a>
+                              <Upload className="h-3.5 w-3.5" />
+                              <span>New version</span>
+                            </Button>
+                          )}
+                          {latest?.hasStoredFile && (
+                            <Button variant="ghost" size="sm" asChild>
+                              <a
+                                href={api.getVersionDownloadUrl(doc.id, latest.id)}
+                                download
+                                title="Download latest original file"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                <span>Download</span>
+                              </a>
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="sm" asChild>
+                            <Link to={`/projects/${doc.projectId}?tab=documents`}>
+                              Open
+                            </Link>
                           </Button>
-                        )}
-                        <Button variant="ghost" size="sm" asChild>
-                          <Link to={`/projects/${doc.projectId}?tab=documents`}>
-                            Open
-                          </Link>
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </FramePanel>
+          </Frame>
         </div>
       )}
 
@@ -361,13 +440,13 @@ export function NotificationsPage() {
           description="You will be notified here when relevant brief revisions or approved changes are released."
         />
       ) : (
-        <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+        <AnimatedList>
           {notifications.map((item) => (
             <Link
               key={item.id}
               to={item.href}
               onClick={() => markNotificationRead(item.id)}
-              className="flex items-start gap-3 px-5 py-4 transition-colors hover:bg-[#F9F9F6]"
+              className="flex items-start gap-3 rounded-[10px] border border-[#DFE1DC] bg-white px-5 py-4 shadow-sheet transition-colors hover:bg-[#F9F9F6]"
             >
               <span
                 className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
@@ -390,7 +469,7 @@ export function NotificationsPage() {
               </div>
             </Link>
           ))}
-        </div>
+        </AnimatedList>
       )}
     </div>
   );

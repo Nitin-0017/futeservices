@@ -11,11 +11,24 @@ import {
 import { Link } from "react-router-dom";
 import { DeptBadge } from "@/components/shared/DeptBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
+import {
+  DepartmentImpactsBarChart,
+  ReviewStatusDonutChart,
+} from "@/components/shared/GovernanceCharts";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PhaseNotice } from "@/components/shared/PhaseNotice";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Frame, FramePanel } from "@/components/ui/frame";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useAuth } from "@/context/AuthContext";
 import { formatRoleLabel, formatShortDate, getGreeting } from "@/lib/utils";
 
@@ -336,6 +349,15 @@ export function ProjectOfficePage() {
             )}
           </section>
 
+          {/* Compact Governance Overview Charts (Reviewer/Designer only, real non-zero data) */}
+          {!isDepartmentConsumer &&
+            detectedChanges.some((c) => c.status !== "unchanged") && (
+              <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <ReviewStatusDonutChart changes={detectedChanges} />
+                <DepartmentImpactsBarChart changes={detectedChanges} />
+              </section>
+            )}
+
           {/* Recent Document Revisions */}
           <section className="space-y-4">
             <SectionHeading
@@ -353,28 +375,25 @@ export function ProjectOfficePage() {
               }
             />
 
-            <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                      <th className="px-4 py-2.5">Project & file</th>
-                      <th className="px-4 py-2.5">Version</th>
-                      <th className="px-4 py-2.5">Uploaded by</th>
-                      <th className="px-4 py-2.5 text-right">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#DFE1DC]">
+            <Frame spacing="xs">
+              <FramePanel>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-[#F9F9F6]">
+                      <TableHead>Project & file</TableHead>
+                      <TableHead>Version</TableHead>
+                      <TableHead>Uploaded by</TableHead>
+                      <TableHead className="text-right">Date</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {recentVersions.map((ver) => {
                       const project = projects.find(
                         (p) => p.id === ver.projectId,
                       );
                       return (
-                        <tr
-                          key={ver.id}
-                          className="transition-colors hover:bg-[#F9F9F6]"
-                        >
-                          <td className="px-4 py-3">
+                        <TableRow key={ver.id}>
+                          <TableCell>
                             <Link
                               to={`/projects/${ver.projectId}?tab=versions`}
                               className="group block"
@@ -386,25 +405,25 @@ export function ProjectOfficePage() {
                                 {ver.fileName}
                               </p>
                             </Link>
-                          </td>
-                          <td className="px-4 py-3">
+                          </TableCell>
+                          <TableCell>
                             <span className="inline-flex items-center rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[#252D2B]">
                               {ver.versionNumber}
                             </span>
-                          </td>
-                          <td className="px-4 py-3 text-[#5E6560]">
+                          </TableCell>
+                          <TableCell className="text-[#5E6560]">
                             {ver.uploadedByName}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums text-[#777D77] whitespace-nowrap">
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-[#777D77] whitespace-nowrap">
                             {formatShortDate(ver.uploadedAt)}
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                  </TableBody>
+                </Table>
+              </FramePanel>
+            </Frame>
           </section>
         </div>
 

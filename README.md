@@ -2,7 +2,7 @@
 
 AI-powered document change intelligence and approval platform for real-estate development companies.
 
-> **Current milestone:** Phase 5 complete — Functional Review Desk with queue filtering & search, side-by-side Old vs New evidence inspection, transactional Approve (optional comment) and Reject (required reason) confirmation dialogs, atomic duplicate-decision prevention, role-scoped notifications (including rejection alerts to Design only), Review History ledger, strict Marketing/Sales approved-only visibility, and comprehensive automated tests.
+> **Current milestone:** Phase 5.5 complete — Redesigned dark split-panel login page matching the reference aesthetic, plus selective integration of `Frame`/`Table`, `CodeComparison`, `FileTree`, `Highlighter`, `AnimatedCircularProgressBar`, `AnimatedList`, and restrained Recharts governance charts (`DepartmentImpactsBarChart` & `ReviewStatusDonutChart`) across workspace pages.
 
 ## Architecture Overview
 
@@ -236,4 +236,5 @@ Automated tests (`npm run test:api`) mock Groq so zero API credits are consumed.
 - [x] **Phase 3** — TXT & text-based PDF uploads, signature/text validation, SHA-256 checksums, immutable local storage abstraction, concurrent-safe versioning & download UI
 - [x] **Phase 4** — Backend-only Groq (`groq-sdk`) comparison engine, JSON mode + Zod validation, direct vs inferred impacts, failure/retry recovery, duplicate prevention & frontend comparison UI
 - [x] **Phase 5** — Functional Review Desk queue & filters, side-by-side comparison, approve/reject dialogs, atomic transactions, rejection notifications, Review History ledger & strict department visibility
+- [x] **Phase 5.5** — Dark split-panel login redesign and selective integration of supplied UI components (`Frame`/`Table`, `CodeComparison`, `FileTree`, `Highlighter`, `AnimatedCircularProgressBar`, `AnimatedList`, restrained Recharts donut & dotted bar charts)
 - [ ] **Phase 6** — Production config, rate limiting, deployment & demo guide
