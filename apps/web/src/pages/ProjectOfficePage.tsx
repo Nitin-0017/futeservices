@@ -114,7 +114,7 @@ export function ProjectOfficePage() {
 
       <PhaseNotice
         label="Phase 4 live workspace"
-        message="Authenticated against Express + PostgreSQL with tenant isolation, immutable TXT/PDF uploads, and backend-only OpenAI comparison. Interactive Review Desk approval controls arrive in Phase 5."
+        message="Authenticated against Express + PostgreSQL with tenant isolation, immutable TXT/PDF uploads, and backend-only Gemini comparison. Interactive Review Desk approval controls arrive in Phase 5."
       />
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_340px]">

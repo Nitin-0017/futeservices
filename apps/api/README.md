@@ -22,8 +22,8 @@ Express 5 + TypeScript + PostgreSQL + Prisma 6 backend for Project Change Desk.
 
 ## AI Comparison (`src/ai/`)
 
-- Backend-only OpenAI integration configured via `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_TIMEOUT_MS`, and `OPENAI_MAX_RETRIES`.
-- All AI responses are validated with Zod (`src/ai/comparison.schema.ts`) and deduplicated before persistence.
-- Automated tests mock the OpenAI provider so `npm test` consumes zero API credits.
+- Backend-only Google Gemini integration (`@google/genai`) configured via `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, and `GEMINI_MAX_RETRIES`.
+- All AI responses use Gemini structured JSON output (`responseJsonSchema`) validated with Zod (`src/ai/comparison.schema.ts`) and deduplicated before persistence.
+- Automated tests mock the Gemini provider so `npm test` consumes zero API credits.
 
-See the root [README.md](../../README.md) for setup, environment variables, endpoint summary, live OpenAI test steps, authentication strategy, and tenant isolation architecture.
+See the root [README.md](../../README.md) for setup, environment variables, endpoint summary, live Gemini test steps, authentication strategy, and tenant isolation architecture.

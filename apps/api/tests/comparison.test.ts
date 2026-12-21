@@ -6,7 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
-import OpenAI from "openai";
+import { ApiError, type GoogleGenAI } from "@google/genai";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
@@ -28,8 +28,8 @@ process.env.JWT_SECRET = TEST_JWT_SECRET;
 process.env.JWT_ISSUER = "project-change-desk-api-test";
 process.env.JWT_AUDIENCE = "project-change-desk-web-test";
 process.env.LOCAL_UPLOAD_DIR = tempStorageDir;
-process.env.OPENAI_API_KEY = "";
-process.env.OPENAI_MAX_RETRIES = "1";
+process.env.GEMINI_API_KEY = "";
+process.env.GEMINI_MAX_RETRIES = "1";
 process.env.LOG_LEVEL = "error";
 
 const { createApp } = await import("../src/app.js");
@@ -41,7 +41,7 @@ const { SESSION_COOKIE_NAME, CSRF_COOKIE_NAME } = await import(
 const { LocalFileStorage } = await import("../src/storage/local.storage.js");
 const { setDocumentStorageForTests } = await import("../src/storage/index.js");
 const {
-  OpenAiComparisonProvider,
+  GeminiComparisonProvider,
   setComparisonProviderForTests,
 } = await import("../src/ai/comparison.provider.js");
 const { AppError } = await import("../src/utils/errors.js");
@@ -78,15 +78,15 @@ function authCookies(sessionToken: string, csrfToken: string) {
   ];
 }
 
-function makeFakeOpenAiClient(createImpl: () => Promise<unknown>): () => OpenAI {
+function makeFakeGeminiClient(
+  generateImpl: () => Promise<unknown>,
+): () => GoogleGenAI {
   return () =>
     ({
-      chat: {
-        completions: {
-          create: vi.fn(createImpl),
-        },
+      models: {
+        generateContent: vi.fn(generateImpl),
       },
-    }) as unknown as OpenAI;
+    }) as unknown as GoogleGenAI;
 }
 
 describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection", () => {
@@ -150,7 +150,7 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
     await fs.rm(tempStorageDir, { recursive: true, force: true });
   });
 
-  describe("OpenAI Provider Validation & Error Handling (Mocked)", () => {
+  describe("Gemini Provider Validation & Error Handling (Mocked)", () => {
     const sampleInput = {
       documentTitle: "Sample Brief",
       fromVersionNumber: "v1.0",
@@ -159,8 +159,8 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
       revisedText: "Possession: March 2028",
     };
 
-    it("fails gracefully when OPENAI_API_KEY is missing", async () => {
-      const provider = new OpenAiComparisonProvider();
+    it("fails gracefully when GEMINI_API_KEY is missing", async () => {
+      const provider = new GeminiComparisonProvider();
       await expect(provider.compare(sampleInput)).rejects.toMatchObject({
         statusCode: 503,
         code: "AI_NOT_CONFIGURED",
@@ -193,17 +193,11 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
         ],
       };
 
-      const provider = new OpenAiComparisonProvider(
-        makeFakeOpenAiClient(async () => ({
-          choices: [
-            {
-              message: {
-                content: JSON.stringify({
-                  changes: [duplicateItem, duplicateItem],
-                }),
-              },
-            },
-          ],
+      const provider = new GeminiComparisonProvider(
+        makeFakeGeminiClient(async () => ({
+          text: JSON.stringify({
+            changes: [duplicateItem, duplicateItem],
+          }),
         })),
       );
 
@@ -252,10 +246,8 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
       ];
 
       for (const content of badPayloads) {
-        const provider = new OpenAiComparisonProvider(
-          makeFakeOpenAiClient(async () => ({
-            choices: [{ message: { content } }],
-          })),
+        const provider = new GeminiComparisonProvider(
+          makeFakeGeminiClient(async () => ({ text: content })),
         );
         await expect(provider.compare(sampleInput)).rejects.toMatchObject({
           statusCode: 502,
@@ -265,9 +257,11 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
     });
 
     it("maps timeout and rate-limit errors cleanly", async () => {
-      const timeoutProvider = new OpenAiComparisonProvider(
-        makeFakeOpenAiClient(async () => {
-          throw new OpenAI.APIConnectionTimeoutError({ message: "timed out" });
+      const timeoutProvider = new GeminiComparisonProvider(
+        makeFakeGeminiClient(async () => {
+          const abortErr = new Error("The operation was aborted");
+          abortErr.name = "AbortError";
+          throw abortErr;
         }),
       );
       await expect(timeoutProvider.compare(sampleInput)).rejects.toMatchObject({
@@ -275,14 +269,12 @@ describe("Project Change Desk API — Phase 4 AI Comparison & Change Detection",
         code: "AI_TIMEOUT",
       });
 
-      const rateLimitProvider = new OpenAiComparisonProvider(
-        makeFakeOpenAiClient(async () => {
-          throw new OpenAI.RateLimitError(
-            429,
-            { error: { message: "rate limited" } },
-            "rate limited",
-            {},
-          );
+      const rateLimitProvider = new GeminiComparisonProvider(
+        makeFakeGeminiClient(async () => {
+          throw new ApiError({
+            message: "Quota exceeded",
+            status: 429,
+          });
         }),
       );
       await expect(rateLimitProvider.compare(sampleInput)).rejects.toMatchObject({

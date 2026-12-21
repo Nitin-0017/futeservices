@@ -2,7 +2,7 @@
 
 AI-powered document change intelligence and approval platform for real-estate development companies.
 
-> **Current milestone:** Phase 4 complete — Backend-only OpenAI document comparison with Zod-validated structured JSON output, prompt-injection-resistant prompts, verbatim evidence grounding, direct vs inferred department impacts, numeric confidence & uncertainty tracking, failure recovery/retry, duplicate prevention, frontend comparison UI, and mocked automated test suite.
+> **Current milestone:** Phase 4 complete — Backend-only Google Gemini (`@google/genai`) document comparison with structured JSON output + Zod validation, prompt-injection-resistant prompts, verbatim evidence grounding, direct vs inferred department impacts, numeric confidence & uncertainty tracking, failure recovery/retry, duplicate prevention, frontend comparison UI, and mocked automated test suite.
 
 ## Architecture Overview
 
@@ -18,7 +18,7 @@ futesevices_project/
 │       │   ├── migrations/   # Committed SQL migrations
 │       │   └── seed.ts       # Idempotent dev-only seed (refuses production)
 │       ├── src/
-│       │   ├── ai/           # OpenAI client, comparison prompt, Zod schema & provider
+│       │   ├── ai/           # Gemini client, comparison prompt, Zod schema & provider
 │       │   ├── config/       # Zod env validation & Prisma singleton
 │       │   ├── controllers/  # HTTP layer (auth, workspace, documents, comparison)
 │       │   ├── middleware/   # Request ID/logger, auth/CSRF/RBAC, upload, validation, errors
@@ -123,7 +123,7 @@ npm run test:api        # Runs Vitest + Supertest suite against TEST_DATABASE_UR
 | `POST /api/documents/:documentId/versions` | **Designer only** + CSRF | Appends immutable next version (`v2.0`, `v3.0`, …) with row lock safety |
 | `GET /api/documents/:documentId/versions/:versionId` | Authenticated | Fetches metadata & extracted text for a single version (no storage key exposed) |
 | `GET /api/documents/:documentId/versions/:versionId/download` | Authenticated | Streams original immutable file with `nosniff` and `attachment` headers |
-| `POST /api/documents/:documentId/versions/:versionId/compare` | **Designer only** + CSRF | Compares version against immediately preceding version via OpenAI; saves pending changes |
+| `POST /api/documents/:documentId/versions/:versionId/compare` | **Designer only** + CSRF | Compares version against immediately preceding version via Gemini; saves pending changes |
 | `POST /api/documents/:documentId/versions/:versionId/retry-comparison` | **Designer only** + CSRF | Retries a `failed` comparison without re-uploading or duplicating records |
 | `GET /api/documents/:documentId/versions/:versionId/comparison` | Authenticated | Returns comparison status, error message (if failed), timestamps & role-scoped counts |
 | `GET /api/documents/:documentId/versions/:versionId/changes` | Authenticated | Returns detected changes & impacts (Marketing/Sales see approved items only) |
@@ -169,13 +169,13 @@ npm run test:api        # Runs Vitest + Supertest suite against TEST_DATABASE_UR
 | View approved Sales changes | Yes | Yes | No | Yes |
 | Receive role-scoped notifications | Yes | Yes | Yes | Yes |
 
-## AI Document Comparison (Phase 4)
+## AI Document Comparison (Phase 4 — Google Gemini)
 
-- **Backend-only OpenAI integration (`apps/api/src/ai/`):**
-  - `openai.client.ts`: Official OpenAI SDK initialised solely on the backend from `OPENAI_API_KEY` with configurable `OPENAI_TIMEOUT_MS` (default `30000`). Missing keys return `503 AI_NOT_CONFIGURED` cleanly without crashing the server.
+- **Backend-only Gemini integration (`apps/api/src/ai/`):**
+  - `gemini.client.ts`: Official `@google/genai` SDK initialised solely on the backend from `GEMINI_API_KEY` with configurable `GEMINI_TIMEOUT_MS` (default `30000`). Missing keys return `503 AI_NOT_CONFIGURED` cleanly without crashing the server.
   - `comparison.prompt.ts`: Wraps extracted document text inside explicit data delimiters and instructs the model to treat documents strictly as untrusted data (prompt-injection resistance). Never sends storage keys or filesystem paths.
   - `comparison.schema.ts`: Strict Zod schema validating `changeType` (`added`, `removed`, `modified`, `unchanged`), `category`, `section`, `oldValue`, `newValue`, `oldEvidence`, `newEvidence`, `description`, `confidence` (`0..1`), `uncertainty`, `impactType` (`direct`/`inferred`), and supported departments (`Design`, `Marketing`, `Sales`, `Commercial`).
-  - `comparison.provider.ts`: Uses JSON mode (`response_format: { type: "json_object" }`, `temperature: 0`), retries up to `OPENAI_MAX_RETRIES` times on malformed JSON or schema mismatches, deduplicates identical entries, and never logs API keys or document text.
+  - `comparison.provider.ts`: Uses Gemini structured JSON output (`responseMimeType: "application/json"`, `responseJsonSchema`, `temperature: 0`, `abortSignal`), retries up to `GEMINI_MAX_RETRIES` times on malformed JSON or schema mismatches, deduplicates identical entries, and never logs API keys or document text.
 - **Comparison workflow (`apps/api/src/services/comparison.service.ts`):**
   - Baseline `v1.0` cannot be compared (`400`).
   - `v2.0` compares against `v1.0`; `v3.0` compares against `v2.0` (always the immediately preceding version).
@@ -183,20 +183,20 @@ npm run test:api        # Runs Vitest + Supertest suite against TEST_DATABASE_UR
   - Duplicate comparisons return `409 Conflict`. Failed comparisons preserve the uploaded file and previous version intact and can be retried via `POST .../retry-comparison` with zero duplicate records.
   - All detected changes are saved with `status: "pending"` (or `"unchanged"`) — **never automatically approved**. Marketing and Sales never see pending AI detections.
 
-### Required Environment Variables for Live AI
+### Required Environment Variables for Live Gemini
 
 ```env
-OPENAI_API_KEY=your-openai-api-key
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_TIMEOUT_MS=30000
-OPENAI_MAX_RETRIES=1
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_TIMEOUT_MS=30000
+GEMINI_MAX_RETRIES=1
 ```
 
-### Manual Live OpenAI Integration Test
+### Manual Live Gemini Integration Test
 
-Automated tests (`npm run test:api`) mock OpenAI so zero API credits are consumed. To verify a real OpenAI comparison:
+Automated tests (`npm run test:api`) mock Gemini so zero API credits are consumed. To verify a real Gemini comparison:
 
-1. Set a valid `OPENAI_API_KEY` and `OPENAI_MODEL` (e.g. `gpt-4o-mini`) in `apps/api/.env`.
+1. Set a valid `GEMINI_API_KEY` and `GEMINI_MODEL` (e.g. `gemini-2.5-flash`) in `apps/api/.env`.
 2. Restart the API server (`npm run dev:api`).
 3. Sign in on `http://127.0.0.1:5173/login` as the Alpha Designer (`alpha.designer@cedar.example`).
 4. Open **Cedar Heights → Documents**, upload a new project document (`.txt` or text-based `.pdf`) as `v1.0`.
@@ -216,6 +216,6 @@ Automated tests (`npm run test:api`) mock OpenAI so zero API credits are consume
 - [x] **Phase 1** — Project structure, editorial design system, app shell, login, role-aware navigation, Project Office & Project Dossier
 - [x] **Phase 2** — Express API, PostgreSQL + Prisma schema & migrations, idempotent seed, HTTP-only JWT auth + CSRF, server-side tenant isolation, RBAC & automated tests
 - [x] **Phase 3** — TXT & text-based PDF uploads, signature/text validation, SHA-256 checksums, immutable local storage abstraction, concurrent-safe versioning & download UI
-- [x] **Phase 4** — Backend-only OpenAI comparison engine, Zod schema validation, direct vs inferred impacts, failure/retry recovery, duplicate prevention & frontend comparison UI
+- [x] **Phase 4** — Backend-only Google Gemini (`@google/genai`) comparison engine, structured JSON + Zod validation, direct vs inferred impacts, failure/retry recovery, duplicate prevention & frontend comparison UI
 - [ ] **Phase 5** — Interactive Review Desk approval/rejection UI and department feed polish
 - [ ] **Phase 6** — Production config, rate limiting, deployment & demo guide
