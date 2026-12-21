@@ -4,6 +4,8 @@ export type Department = "Design" | "Marketing" | "Sales" | "Commercial";
 
 export type ChangeStatus = "pending" | "approved" | "rejected" | "unchanged";
 
+export type ChangeType = "added" | "removed" | "modified" | "unchanged";
+
 export type ConfidenceLevel = "high" | "medium" | "inferred";
 
 export interface Organisation {
@@ -74,7 +76,10 @@ export interface DocumentVersion {
   uploadedByRole: Role;
   uploadedAt: string;
   note: string;
-  status: "baseline" | "compared" | "awaiting_comparison";
+  status: "baseline" | "compared" | "awaiting_comparison" | "processing" | "failed";
+  comparisonError?: string | null;
+  comparedFromVersionId?: string | null;
+  comparedAt?: string | null;
   clauses: DocumentClause[];
   fullText: string;
 }
@@ -94,6 +99,8 @@ export interface DepartmentImpact {
   explanation: string;
   suggestedAction: string;
   isInferred: boolean;
+  confidenceScore?: number | null;
+  uncertainty?: string | null;
 }
 
 export interface DetectedChange {
@@ -103,6 +110,8 @@ export interface DetectedChange {
   documentId: string;
   fromVersionNumber: string;
   toVersionNumber: string;
+  changeType?: ChangeType;
+  category?: string;
   attribute: string;
   summary: string;
   changeDelta?: string;
@@ -118,6 +127,8 @@ export interface DetectedChange {
   };
   status: ChangeStatus;
   confidence: ConfidenceLevel;
+  confidenceScore?: number;
+  uncertainty?: string | null;
   confidenceNote: string;
   explicitFact: string;
   impacts: DepartmentImpact[];

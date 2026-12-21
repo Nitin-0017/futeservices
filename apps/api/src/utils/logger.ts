@@ -19,6 +19,12 @@ const REDACTED_KEYS = new Set([
   "cookie",
   "set-cookie",
   "x-csrf-token",
+  "apikey",
+  "openai_api_key",
+  "fulltext",
+  "oldtext",
+  "newtext",
+  "documenttext",
 ]);
 
 function redact(value: unknown): unknown {

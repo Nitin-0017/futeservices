@@ -20,4 +20,10 @@ Express 5 + TypeScript + PostgreSQL + Prisma 6 backend for Project Change Desk.
 - Supports UTF-8 `.txt` and text-based `.pdf` (extracted via `unpdf`), up to `MAX_UPLOAD_SIZE_MB` (default `10` MB).
 - Original files are written immutably with exclusive creation (`wx`, mode `0600`) and SHA-256 checksums.
 
-See the root [README.md](../../README.md) for setup, environment variables, endpoint summary, authentication strategy, and tenant isolation architecture.
+## AI Comparison (`src/ai/`)
+
+- Backend-only OpenAI integration configured via `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_TIMEOUT_MS`, and `OPENAI_MAX_RETRIES`.
+- All AI responses are validated with Zod (`src/ai/comparison.schema.ts`) and deduplicated before persistence.
+- Automated tests mock the OpenAI provider so `npm test` consumes zero API credits.
+
+See the root [README.md](../../README.md) for setup, environment variables, endpoint summary, live OpenAI test steps, authentication strategy, and tenant isolation architecture.

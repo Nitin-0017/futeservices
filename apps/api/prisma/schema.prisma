@@ -47,6 +47,15 @@ enum VersionStatus {
   baseline
   compared
   awaiting_comparison
+  processing
+  failed
+}
+
+enum ChangeType {
+  added
+  removed
+  modified
+  unchanged
 }
 
 enum ChangeStatus {
@@ -216,9 +225,12 @@ model DocumentVersion {
   uploadedByUserId String?
   uploadedByName   String
   uploadedByRole   Role
-  note             String
-  status           VersionStatus @default(baseline)
-  fullText         String
+  note                  String
+  status                VersionStatus @default(baseline)
+  comparisonError       String?
+  comparedFromVersionId String?
+  comparedAt            DateTime?
+  fullText              String
   uploadedAt       DateTime      @default(now())
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -264,6 +276,8 @@ model DetectedChange {
   toVersionId         String
   fromVersionNumber   String
   toVersionNumber     String
+  changeType          ChangeType      @default(modified)
+  category            String          @default("General")
   attribute           String
   summary             String
   changeDelta         String?
@@ -275,6 +289,8 @@ model DetectedChange {
   revisedQuote        String
   status              ChangeStatus    @default(pending)
   confidence          ConfidenceLevel @default(high)
+  confidenceScore     Float           @default(1.0)
+  uncertainty         String?
   confidenceNote      String
   explicitFact        String
   detectedAt          DateTime        @default(now())
@@ -303,6 +319,8 @@ model DepartmentImpact {
   explanation     String
   suggestedAction String
   isInferred      Boolean    @default(true)
+  confidenceScore Float?
+  uncertainty     String?
   createdAt       DateTime   @default(now())
 
   organisation Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)

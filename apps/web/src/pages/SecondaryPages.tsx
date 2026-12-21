@@ -244,8 +244,8 @@ export function ChangeIntelligencePage() {
       />
 
       <PhaseNotice
-        label="Phase 4 AI integration"
-        message="Structured OpenAI version comparison with JSON schema validation, explicit-vs-inferred labelling, and retry-safe failure handling is scheduled for Phase 4."
+        label="Governance boundary"
+        message="AI comparisons run exclusively on the backend and remain pending review until a Reviewer approves them. Marketing and Sales only see approved department-relevant changes."
       />
 
       {visibleChanges.length === 0 ? (

@@ -114,6 +114,9 @@ export function mapDocumentVersion(
     uploadedAt: ver.uploadedAt.toISOString(),
     note: ver.note,
     status: ver.status,
+    comparisonError: ver.comparisonError ?? null,
+    comparedFromVersionId: ver.comparedFromVersionId ?? null,
+    comparedAt: ver.comparedAt ? ver.comparedAt.toISOString() : null,
     clauses: ver.clauses
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((c) => ({
@@ -136,6 +139,8 @@ export function mapDetectedChange(
     documentId: change.documentId,
     fromVersionNumber: change.fromVersionNumber,
     toVersionNumber: change.toVersionNumber,
+    changeType: change.changeType,
+    category: change.category,
     attribute: change.attribute,
     summary: change.summary,
     ...(change.changeDelta ? { changeDelta: change.changeDelta } : {}),
@@ -151,6 +156,8 @@ export function mapDetectedChange(
     },
     status: change.status,
     confidence: change.confidence,
+    confidenceScore: change.confidenceScore,
+    uncertainty: change.uncertainty ?? null,
     confidenceNote: change.confidenceNote,
     explicitFact: change.explicitFact,
     impacts: change.impacts.map((imp) => ({
@@ -158,6 +165,8 @@ export function mapDetectedChange(
       explanation: imp.explanation,
       suggestedAction: imp.suggestedAction,
       isInferred: imp.isInferred,
+      confidenceScore: imp.confidenceScore ?? null,
+      uncertainty: imp.uncertainty ?? null,
     })),
     detectedAt: change.detectedAt.toISOString(),
   };

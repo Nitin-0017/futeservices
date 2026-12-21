@@ -125,6 +125,12 @@ export interface UploadDocumentResult {
   version: DocumentVersion;
 }
 
+export interface CompareVersionResult {
+  version: DocumentVersion;
+  comparedFromVersionNumber: string;
+  changes: DetectedChange[];
+}
+
 function uploadWithProgress<T>(
   path: string,
   formData: FormData,
@@ -274,6 +280,26 @@ export const api = {
 
   getVersionDownloadUrl(documentId: string, versionId: string): string {
     return `${API_BASE_URL}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/download`;
+  },
+
+  compareVersion(
+    documentId: string,
+    versionId: string,
+  ): Promise<CompareVersionResult> {
+    return request<CompareVersionResult>(
+      `/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/compare`,
+      { method: "POST" },
+    );
+  },
+
+  retryComparison(
+    documentId: string,
+    versionId: string,
+  ): Promise<CompareVersionResult> {
+    return request<CompareVersionResult>(
+      `/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/retry-comparison`,
+      { method: "POST" },
+    );
   },
 
   markNotificationRead(notificationId: string): Promise<{ notification: NotificationItem }> {

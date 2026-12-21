@@ -2,7 +2,7 @@
 
 AI-powered document change intelligence and approval platform for real-estate development companies.
 
-> **Current milestone:** Phase 3 complete — Document upload, secure local storage abstraction, TXT/text-based PDF validation & extraction, SHA-256 checksums, concurrency-safe immutable versioning, protected downloads, frontend upload & version history UI, and automated upload/security/isolation tests.
+> **Current milestone:** Phase 4 complete — Backend-only OpenAI document comparison with Zod-validated structured JSON output, prompt-injection-resistant prompts, verbatim evidence grounding, direct vs inferred department impacts, numeric confidence & uncertainty tracking, failure recovery/retry, duplicate prevention, frontend comparison UI, and mocked automated test suite.
 
 ## Architecture Overview
 
@@ -18,8 +18,9 @@ futesevices_project/
 │       │   ├── migrations/   # Committed SQL migrations
 │       │   └── seed.ts       # Idempotent dev-only seed (refuses production)
 │       ├── src/
+│       │   ├── ai/           # OpenAI client, comparison prompt, Zod schema & provider
 │       │   ├── config/       # Zod env validation & Prisma singleton
-│       │   ├── controllers/  # HTTP layer (auth, workspace, documents)
+│       │   ├── controllers/  # HTTP layer (auth, workspace, documents, comparison)
 │       │   ├── middleware/   # Request ID/logger, auth/CSRF/RBAC, upload, validation, errors
 │       │   ├── routes/       # Express REST router
 │       │   ├── schemas/      # Zod request schemas
@@ -122,6 +123,10 @@ npm run test:api        # Runs Vitest + Supertest suite against TEST_DATABASE_UR
 | `POST /api/documents/:documentId/versions` | **Designer only** + CSRF | Appends immutable next version (`v2.0`, `v3.0`, …) with row lock safety |
 | `GET /api/documents/:documentId/versions/:versionId` | Authenticated | Fetches metadata & extracted text for a single version (no storage key exposed) |
 | `GET /api/documents/:documentId/versions/:versionId/download` | Authenticated | Streams original immutable file with `nosniff` and `attachment` headers |
+| `POST /api/documents/:documentId/versions/:versionId/compare` | **Designer only** + CSRF | Compares version against immediately preceding version via OpenAI; saves pending changes |
+| `POST /api/documents/:documentId/versions/:versionId/retry-comparison` | **Designer only** + CSRF | Retries a `failed` comparison without re-uploading or duplicating records |
+| `GET /api/documents/:documentId/versions/:versionId/comparison` | Authenticated | Returns comparison status, error message (if failed), timestamps & role-scoped counts |
+| `GET /api/documents/:documentId/versions/:versionId/changes` | Authenticated | Returns detected changes & impacts (Marketing/Sales see approved items only) |
 | `PATCH /api/notifications/:notificationId/read` | Authenticated + CSRF | Marks role-scoped notification as read |
 | `POST /api/notifications/read-all` | Authenticated + CSRF | Marks all caller role notifications as read |
 | `POST /api/changes/:changeId/decision` | **Reviewer only** + CSRF | Records approval/rejection in a transaction with audit log & notifications |
@@ -164,12 +169,46 @@ npm run test:api        # Runs Vitest + Supertest suite against TEST_DATABASE_UR
 | View approved Sales changes | Yes | Yes | No | Yes |
 | Receive role-scoped notifications | Yes | Yes | Yes | Yes |
 
-## Known Limitations (Queued for Phases 4–6)
+## AI Document Comparison (Phase 4)
 
-- **AI comparison (Phase 4):** OpenAI structured version comparison, Zod output validation, and retry handling are not implemented yet.
-- **Interactive Review Desk UI (Phase 5):** The reviewer-only `POST /api/changes/:changeId/decision` endpoint is implemented and tested, but interactive approve/reject buttons and comment forms in the frontend Review Desk UI will be wired in Phase 5.
+- **Backend-only OpenAI integration (`apps/api/src/ai/`):**
+  - `openai.client.ts`: Official OpenAI SDK initialised solely on the backend from `OPENAI_API_KEY` with configurable `OPENAI_TIMEOUT_MS` (default `30000`). Missing keys return `503 AI_NOT_CONFIGURED` cleanly without crashing the server.
+  - `comparison.prompt.ts`: Wraps extracted document text inside explicit data delimiters and instructs the model to treat documents strictly as untrusted data (prompt-injection resistance). Never sends storage keys or filesystem paths.
+  - `comparison.schema.ts`: Strict Zod schema validating `changeType` (`added`, `removed`, `modified`, `unchanged`), `category`, `section`, `oldValue`, `newValue`, `oldEvidence`, `newEvidence`, `description`, `confidence` (`0..1`), `uncertainty`, `impactType` (`direct`/`inferred`), and supported departments (`Design`, `Marketing`, `Sales`, `Commercial`).
+  - `comparison.provider.ts`: Uses JSON mode (`response_format: { type: "json_object" }`, `temperature: 0`), retries up to `OPENAI_MAX_RETRIES` times on malformed JSON or schema mismatches, deduplicates identical entries, and never logs API keys or document text.
+- **Comparison workflow (`apps/api/src/services/comparison.service.ts`):**
+  - Baseline `v1.0` cannot be compared (`400`).
+  - `v2.0` compares against `v1.0`; `v3.0` compares against `v2.0` (always the immediately preceding version).
+  - Status lifecycle on `DocumentVersion`: `awaiting_comparison` → `processing` → `compared` (or `failed`).
+  - Duplicate comparisons return `409 Conflict`. Failed comparisons preserve the uploaded file and previous version intact and can be retried via `POST .../retry-comparison` with zero duplicate records.
+  - All detected changes are saved with `status: "pending"` (or `"unchanged"`) — **never automatically approved**. Marketing and Sales never see pending AI detections.
+
+### Required Environment Variables for Live AI
+
+```env
+OPENAI_API_KEY=your-openai-api-key
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_TIMEOUT_MS=30000
+OPENAI_MAX_RETRIES=1
+```
+
+### Manual Live OpenAI Integration Test
+
+Automated tests (`npm run test:api`) mock OpenAI so zero API credits are consumed. To verify a real OpenAI comparison:
+
+1. Set a valid `OPENAI_API_KEY` and `OPENAI_MODEL` (e.g. `gpt-4o-mini`) in `apps/api/.env`.
+2. Restart the API server (`npm run dev:api`).
+3. Sign in on `http://127.0.0.1:5173/login` as the Alpha Designer (`alpha.designer@cedar.example`).
+4. Open **Cedar Heights → Documents**, upload a new project document (`.txt` or text-based `.pdf`) as `v1.0`.
+5. Click **New version** on that document and upload a revised version (`v2.0`) changing a facade material, area, or possession date.
+6. Click **Compare with previous**. Verify the comparison completes, transitions to **Compared**, and lists grounded changes under **Change Timeline** as **Pending review**.
+7. Verify an Alpha Marketing account does **not** see those pending detections.
+
+## Known Limitations (Queued for Phases 5–6)
+
+- **Interactive Review Desk UI (Phase 5):** The backend decision API (`POST /api/changes/:changeId/decision`) works and is tested, but interactive approve/reject buttons and comment forms in the frontend Review Desk UI will be wired in Phase 5.
 - **Cloud storage & OCR (Future):** Scanned image-only PDFs without embedded text are rejected rather than OCR-processed; local filesystem storage is used for development.
-- **Deployment & rate limiting (Phase 6):** Production hosting config and login rate limiting remain to be added.
+- **Deployment & rate limiting (Phase 6):** Production hosting config and login/AI endpoint rate limiting remain to be added.
 
 ## Phased Roadmap
 
@@ -177,6 +216,6 @@ npm run test:api        # Runs Vitest + Supertest suite against TEST_DATABASE_UR
 - [x] **Phase 1** — Project structure, editorial design system, app shell, login, role-aware navigation, Project Office & Project Dossier
 - [x] **Phase 2** — Express API, PostgreSQL + Prisma schema & migrations, idempotent seed, HTTP-only JWT auth + CSRF, server-side tenant isolation, RBAC & automated tests
 - [x] **Phase 3** — TXT & text-based PDF uploads, signature/text validation, SHA-256 checksums, immutable local storage abstraction, concurrent-safe versioning & download UI
-- [ ] **Phase 4** — OpenAI structured comparison engine, Zod schema validation, retry-safe failure handling
+- [x] **Phase 4** — Backend-only OpenAI comparison engine, Zod schema validation, direct vs inferred impacts, failure/retry recovery, duplicate prevention & frontend comparison UI
 - [ ] **Phase 5** — Interactive Review Desk approval/rejection UI and department feed polish
 - [ ] **Phase 6** — Production config, rate limiting, deployment & demo guide

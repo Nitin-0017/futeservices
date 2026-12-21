@@ -9,7 +9,9 @@ import {
   FileDiff,
   FileText,
   History,
+  Loader2,
   Lock,
+  RefreshCw,
   ShieldAlert,
   Upload,
 } from "lucide-react";
@@ -69,6 +71,12 @@ export function ProjectDossierPage() {
   const [uploadNewOpen, setUploadNewOpen] = useState(false);
   const [revisionTargetDoc, setRevisionTargetDoc] =
     useState<ProjectDocument | null>(null);
+  const [comparingVersionId, setComparingVersionId] = useState<string | null>(
+    null,
+  );
+  const [comparisonBannerError, setComparisonBannerError] = useState<
+    string | null
+  >(null);
   const [expandedChangeIds, setExpandedChangeIds] = useState<string[]>(() => {
     const initial = searchParams.get("change");
     return initial ? [initial] : ["chg-cedar-facade"];
@@ -142,6 +150,34 @@ export function ProjectDossierPage() {
 
   const canSeePendingDetails =
     user.role === "designer" || user.role === "reviewer";
+
+  const handleRunComparison = async (
+    documentId: string,
+    versionId: string,
+    isRetry: boolean,
+  ) => {
+    setComparisonBannerError(null);
+    setComparingVersionId(versionId);
+    try {
+      const result = isRetry
+        ? await api.retryComparison(documentId, versionId)
+        : await api.compareVersion(documentId, versionId);
+      await refreshWorkspace();
+      if (result.changes.length > 0) {
+        setExpandedChangeIds([result.changes[0].id]);
+        handleTabChange("changes");
+      }
+    } catch (err) {
+      setComparisonBannerError(
+        err instanceof Error
+          ? err.message
+          : "Comparison failed. Your uploaded version is preserved; please retry.",
+      );
+      await refreshWorkspace();
+    } finally {
+      setComparingVersionId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -440,18 +476,17 @@ export function ProjectDossierPage() {
                               <span className="font-mono text-[11.5px] font-semibold text-[#252D2B]">
                                 {ver.versionNumber}
                               </span>
-                              <span className="text-[10.5px] uppercase tracking-[0.05em] text-[#777D77]">
-                                {ver.fileType.toUpperCase()} ·{" "}
-                                {ver.status === "baseline"
-                                  ? "Baseline"
-                                  : "Revision"}
-                              </span>
+                              <VersionStatusLabel
+                                status={ver.status}
+                                isBusy={comparingVersionId === ver.id}
+                              />
                             </div>
                             <p className="mt-1 truncate text-[12.5px] font-medium text-[#252D2B]">
                               {ver.fileName}
                             </p>
                             <p className="mt-0.5 text-[11px] tabular-nums text-[#777D77]">
-                              {ver.uploadedByName} · {formatShortDate(ver.uploadedAt)}
+                              {ver.fileType.toUpperCase()} · {ver.uploadedByName} ·{" "}
+                              {formatShortDate(ver.uploadedAt)}
                             </p>
                           </button>
                         );
@@ -496,7 +531,60 @@ export function ProjectDossierPage() {
                       )}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <VersionStatusLabel
+                      status={activeVersion.status}
+                      isBusy={comparingVersionId === activeVersion.id}
+                    />
+                    {user.role === "designer" &&
+                      activeVersion.versionIndex > 1 &&
+                      activeVersion.status === "awaiting_comparison" && (
+                        <Button
+                          size="sm"
+                          disabled={comparingVersionId === activeVersion.id}
+                          onClick={() =>
+                            void handleRunComparison(
+                              activeVersion.documentId,
+                              activeVersion.id,
+                              false,
+                            )
+                          }
+                        >
+                          {comparingVersionId === activeVersion.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <FileDiff className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {comparingVersionId === activeVersion.id
+                              ? "Comparing…"
+                              : "Compare with previous"}
+                          </span>
+                        </Button>
+                      )}
+                    {user.role === "designer" &&
+                      activeVersion.versionIndex > 1 &&
+                      activeVersion.status === "failed" && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={comparingVersionId === activeVersion.id}
+                          onClick={() =>
+                            void handleRunComparison(
+                              activeVersion.documentId,
+                              activeVersion.id,
+                              true,
+                            )
+                          }
+                        >
+                          {comparingVersionId === activeVersion.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-3.5 w-3.5" />
+                          )}
+                          <span>Retry comparison</span>
+                        </Button>
+                      )}
                     <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#DFE1DC] bg-[#F9F9F6] px-2.5 py-1 text-[12px] font-medium text-[#5E6560]">
                       <Lock className="h-3 w-3" />
                       <span>Immutable</span>
@@ -519,6 +607,48 @@ export function ProjectDossierPage() {
                 </div>
 
                 <div className="px-6 py-5 space-y-5">
+                  {(comparisonBannerError || activeVersion.comparisonError) && (
+                    <div
+                      role="alert"
+                      className="flex flex-col gap-2 rounded-[8px] border border-[#E2C3BE] bg-[#F7EAE8] px-4 py-3 text-[13px] text-[#843B32] sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>
+                          {comparisonBannerError ?? activeVersion.comparisonError}
+                        </span>
+                      </div>
+                      {user.role === "designer" &&
+                        activeVersion.status === "failed" && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={comparingVersionId === activeVersion.id}
+                            onClick={() =>
+                              void handleRunComparison(
+                                activeVersion.documentId,
+                                activeVersion.id,
+                                true,
+                              )
+                            }
+                            className="shrink-0 bg-white"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            <span>Retry</span>
+                          </Button>
+                        )}
+                    </div>
+                  )}
+
+                  {activeVersion.status === "processing" && (
+                    <div className="flex items-center gap-2.5 rounded-[8px] border border-[#E5D4B3] bg-[#F8F2E6] px-4 py-3 text-[13px] text-[#7F5B20]">
+                      <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                      <span>
+                        Comparing this version against the immediately previous version…
+                      </span>
+                    </div>
+                  )}
+
                   <p className="text-[13.5px] leading-relaxed text-[#5E6560]">
                     <span className="font-medium text-[#252D2B]">
                       Version note:
@@ -638,8 +768,8 @@ export function ProjectDossierPage() {
           ) : (
             <div className="space-y-4">
               <PhaseNotice
-                label="Comparison preview"
-                message="These records are loaded from PostgreSQL with tenant isolation. Live OpenAI version comparison and interactive Review Desk approve/reject controls are scheduled for Phases 4 and 5."
+                label="Pending review"
+                message="Detected changes remain pending reviewer approval and are never automatically approved or released to Marketing or Sales. Interactive Review Desk approval controls arrive in Phase 5."
               />
 
               <div className="space-y-3">
@@ -775,6 +905,80 @@ export function ProjectDossierPage() {
   );
 }
 
+function VersionStatusLabel({
+  status,
+  isBusy,
+}: {
+  status: "baseline" | "compared" | "awaiting_comparison" | "processing" | "failed";
+  isBusy?: boolean;
+}) {
+  if (isBusy || status === "processing") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#E5D4B3] bg-[#F8F2E6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#7F5B20]">
+        <Loader2 className="h-2.5 w-2.5 animate-spin" />
+        <span>Processing</span>
+      </span>
+    );
+  }
+  switch (status) {
+    case "baseline":
+      return (
+        <span className="inline-flex rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#5E6560]">
+          Baseline
+        </span>
+      );
+    case "compared":
+      return (
+        <span className="inline-flex rounded-[5px] border border-[#C5D6C8] bg-[#EBF1EC] px-1.5 py-0.5 text-[10.5px] font-medium text-[#31563C]">
+          Compared
+        </span>
+      );
+    case "failed":
+      return (
+        <span className="inline-flex rounded-[5px] border border-[#E2C3BE] bg-[#F7EAE8] px-1.5 py-0.5 text-[10.5px] font-medium text-[#843B32]">
+          Failed
+        </span>
+      );
+    case "awaiting_comparison":
+    default:
+      return (
+        <span className="inline-flex rounded-[5px] border border-[#E5D4B3] bg-[#F8F2E6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#7F5B20]">
+          Awaiting comparison
+        </span>
+      );
+  }
+}
+
+function ChangeTypeBadge({ changeType }: { changeType?: string }) {
+  switch (changeType) {
+    case "added":
+      return (
+        <span className="inline-flex rounded-[4px] border border-[#C5D6C8] bg-[#EBF1EC] px-1.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.04em] text-[#31563C]">
+          Added
+        </span>
+      );
+    case "removed":
+      return (
+        <span className="inline-flex rounded-[4px] border border-[#E2C3BE] bg-[#F7EAE8] px-1.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.04em] text-[#843B32]">
+          Removed
+        </span>
+      );
+    case "unchanged":
+      return (
+        <span className="inline-flex rounded-[4px] border border-[#D9DBD5] bg-[#EFEEEA] px-1.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.04em] text-[#565D58]">
+          Unchanged
+        </span>
+      );
+    case "modified":
+    default:
+      return (
+        <span className="inline-flex rounded-[4px] border border-[#E5D4B3] bg-[#F8F2E6] px-1.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.04em] text-[#7F5B20]">
+          Modified
+        </span>
+      );
+  }
+}
+
 interface ChangeEvidenceCardProps {
   change: DetectedChange;
   expanded: boolean;
@@ -786,6 +990,11 @@ function ChangeEvidenceCard({
   expanded,
   onToggle,
 }: ChangeEvidenceCardProps) {
+  const confidencePercent =
+    typeof change.confidenceScore === "number"
+      ? `${Math.round(change.confidenceScore * 100)}%`
+      : null;
+
   return (
     <article className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
       {/* Header Row */}
@@ -797,11 +1006,12 @@ function ChangeEvidenceCard({
       >
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#777D77]">
+            <ChangeTypeBadge changeType={change.changeType} />
             <span className="font-mono text-[11.5px] font-medium text-[#252D2B]">
               {change.originalEvidence.sectionRef}
             </span>
             <span className="text-[#C9CCC6]">·</span>
-            <span>{change.attribute}</span>
+            <span>{change.category ?? change.attribute}</span>
             <span className="text-[#C9CCC6]">·</span>
             <span className="font-mono text-[11px]">
               {change.fromVersionNumber} → {change.toVersionNumber}
@@ -811,12 +1021,24 @@ function ChangeEvidenceCard({
             {change.summary}
           </h3>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] tabular-nums">
-            <span className="line-through text-[#949993]">
-              {change.previousValue}
+            <span
+              className={
+                change.previousValue
+                  ? "line-through text-[#949993]"
+                  : "italic text-[#949993]"
+              }
+            >
+              {change.previousValue || "None (not present)"}
             </span>
             <span className="text-[#949993]">→</span>
-            <span className="font-medium text-[#252D2B]">
-              {change.newValue}
+            <span
+              className={
+                change.newValue
+                  ? "font-medium text-[#252D2B]"
+                  : "italic text-[#843B32]"
+              }
+            >
+              {change.newValue || "Removed"}
             </span>
             {change.changeDelta && (
               <span className="rounded-[4px] bg-[#ECEBE6] px-1.5 py-0.5 text-[11.5px] font-medium text-[#5E6560]">
@@ -851,7 +1073,9 @@ function ChangeEvidenceCard({
                 </span>
               </div>
               <p className="rounded-[5px] bg-[#F7EAE8]/70 px-2.5 py-1.5 font-mono text-[12.5px] text-[#5C2B24]">
-                “{change.originalEvidence.quote}”
+                {change.originalEvidence.quote
+                  ? `“${change.originalEvidence.quote}”`
+                  : "No matching clause in previous version."}
               </p>
             </div>
 
@@ -863,60 +1087,76 @@ function ChangeEvidenceCard({
                 </span>
               </div>
               <p className="rounded-[5px] bg-[#EBF1EC] px-2.5 py-1.5 font-mono text-[12.5px] text-[#24432E]">
-                “{change.revisedEvidence.quote}”
+                {change.revisedEvidence.quote
+                  ? `“${change.revisedEvidence.quote}”`
+                  : "Clause removed or absent in revised version."}
               </p>
             </div>
           </div>
 
-          {/* Explicit Document Fact vs Confidence Note */}
+          {/* Explicit Document Fact vs Confidence & Uncertainty */}
           <div className="flex flex-col gap-2 rounded-[8px] border border-[#DFE1DC] bg-white px-4 py-3 text-[13px] sm:flex-row sm:items-start sm:justify-between">
-            <div>
+            <div className="space-y-1">
               <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
                 Explicit document change
               </p>
-              <p className="mt-0.5 text-[#252D2B]">{change.explicitFact}</p>
+              <p className="text-[#252D2B]">{change.explicitFact}</p>
+              {change.uncertainty && (
+                <p className="inline-flex items-start gap-1.5 text-[12px] text-[#7F5B20]">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>Uncertainty: {change.uncertainty}</span>
+                </p>
+              )}
             </div>
             <div className="shrink-0 sm:text-right">
               <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#C5D6C8] bg-[#EBF1EC] px-2 py-0.5 text-[11.5px] font-medium text-[#31563C]">
-                Explicit match · {change.confidence} confidence
+                {confidencePercent
+                  ? `${confidencePercent} confidence`
+                  : `${change.confidence} confidence`}
               </span>
-              <p className="mt-1 text-[11.5px] text-[#777D77]">
+              <p className="mt-1 text-[11.5px] text-[#777D77] max-w-[260px]">
                 {change.confidenceNote}
               </p>
             </div>
           </div>
 
-          {/* Inferred Departmental Impact */}
-          <div className="space-y-2.5">
-            <div className="flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-              <AlertCircle className="h-3.5 w-3.5 text-[#7F5B20]" />
-              <span>Inferred business impact & suggested actions</span>
-            </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {change.impacts.map((impact) => (
-                <div
-                  key={impact.department}
-                  className="rounded-[8px] border border-[#DFE1DC] bg-white p-4 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <DeptBadge department={impact.department} />
-                    {impact.isInferred && (
-                      <span className="text-[10.5px] font-medium text-[#7F5B20]">
-                        Inferred
+          {/* Departmental Impact */}
+          {change.impacts.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
+                <AlertCircle className="h-3.5 w-3.5 text-[#7F5B20]" />
+                <span>Departmental impact & suggested actions</span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {change.impacts.map((impact) => (
+                  <div
+                    key={impact.department}
+                    className="rounded-[8px] border border-[#DFE1DC] bg-white p-4 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <DeptBadge department={impact.department} />
+                      <span
+                        className={`text-[10.5px] font-medium ${
+                          impact.isInferred
+                            ? "text-[#7F5B20]"
+                            : "text-[#31563C]"
+                        }`}
+                      >
+                        {impact.isInferred ? "Inferred" : "Direct"}
                       </span>
-                    )}
+                    </div>
+                    <p className="text-[12.5px] leading-relaxed text-[#5E6560]">
+                      {impact.explanation}
+                    </p>
+                    <p className="border-t border-[#DFE1DC] pt-2 text-[12px] leading-relaxed text-[#252D2B]">
+                      <span className="font-medium">Suggested:</span>{" "}
+                      {impact.suggestedAction}
+                    </p>
                   </div>
-                  <p className="text-[12.5px] leading-relaxed text-[#5E6560]">
-                    {impact.explanation}
-                  </p>
-                  <p className="border-t border-[#DFE1DC] pt-2 text-[12px] leading-relaxed text-[#252D2B]">
-                    <span className="font-medium">Suggested:</span>{" "}
-                    {impact.suggestedAction}
-                  </p>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
     </article>

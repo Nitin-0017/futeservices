@@ -30,6 +30,10 @@ const envSchema = z.object({
   STORAGE_DRIVER: z.enum(["local"]).default("local"),
   LOCAL_UPLOAD_DIR: z.string().default("./storage/uploads"),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().int().min(1).max(50).default(10),
+  OPENAI_API_KEY: z.string().optional().default(""),
+  OPENAI_MODEL: z.string().trim().min(1).default("gpt-4o-mini"),
+  OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+  OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
 });
 
 const parsed = envSchema.safeParse(process.env);

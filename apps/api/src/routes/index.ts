@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../config/prisma.js";
 import * as authController from "../controllers/auth.controller.js";
+import * as comparisonController from "../controllers/comparison.controller.js";
 import * as documentController from "../controllers/document.controller.js";
 import * as workspaceController from "../controllers/workspace.controller.js";
 import { authenticate, requireRole, verifyCsrf } from "../middleware/auth.js";
@@ -104,6 +105,44 @@ apiRouter.get(
     params: idParamSchema("documentId").merge(idParamSchema("versionId")),
   }),
   documentController.downloadDocumentVersion,
+);
+
+// AI Document Comparison (strictly tenant-scoped; Designer triggers/retries)
+apiRouter.post(
+  "/documents/:documentId/versions/:versionId/compare",
+  authenticate,
+  verifyCsrf,
+  requireRole("designer"),
+  validate({
+    params: idParamSchema("documentId").merge(idParamSchema("versionId")),
+  }),
+  comparisonController.compareVersion,
+);
+apiRouter.post(
+  "/documents/:documentId/versions/:versionId/retry-comparison",
+  authenticate,
+  verifyCsrf,
+  requireRole("designer"),
+  validate({
+    params: idParamSchema("documentId").merge(idParamSchema("versionId")),
+  }),
+  comparisonController.retryVersionComparison,
+);
+apiRouter.get(
+  "/documents/:documentId/versions/:versionId/comparison",
+  authenticate,
+  validate({
+    params: idParamSchema("documentId").merge(idParamSchema("versionId")),
+  }),
+  comparisonController.comparisonStatus,
+);
+apiRouter.get(
+  "/documents/:documentId/versions/:versionId/changes",
+  authenticate,
+  validate({
+    params: idParamSchema("documentId").merge(idParamSchema("versionId")),
+  }),
+  comparisonController.versionChanges,
 );
 
 // Notifications
