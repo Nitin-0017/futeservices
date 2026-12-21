@@ -534,7 +534,7 @@ export function ProjectDossierPage() {
             <div className="space-y-4">
               <PhaseNotice
                 label="Comparison preview"
-                message="These structured records illustrate the Phase 1 editorial comparison layout using synthetic brief data. Live OpenAI extraction and reviewer approve/reject actions are wired in Phases 4 and 5."
+                message="These records are loaded from PostgreSQL with tenant isolation. Live OpenAI version comparison and interactive Review Desk approve/reject controls are scheduled for Phases 4 and 5."
               />
 
               <div className="space-y-3">

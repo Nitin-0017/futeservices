@@ -20,7 +20,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAuth } from "@/context/AuthContext";
-import { SEED_USERS, ORGANISATIONS } from "@/data/seed";
 import { getNavForRole } from "@/lib/navigation";
 import { cn, formatRoleLabel } from "@/lib/utils";
 
@@ -61,7 +60,6 @@ export function Sidebar({
   const {
     user,
     organisation,
-    signInAsSeedUser,
     signOut,
     pendingReviewCount,
     unreadNotificationCount,
@@ -297,55 +295,25 @@ export function Sidebar({
           <DropdownMenuContent
             side={isMobile ? "top" : "right"}
             align="end"
-            className="w-64"
+            className="w-60"
           >
-            <DropdownMenuLabel>Preview session switcher</DropdownMenuLabel>
-            <p className="px-2.5 pb-1.5 text-[11px] leading-snug text-[#777D77]">
-              Development-only switcher to inspect role views and organisation isolation.
-            </p>
-            <DropdownMenuSeparator />
-            {ORGANISATIONS.map((org) => (
-              <div key={org.id}>
-                <p className="px-2.5 py-1 text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#949993]">
-                  {org.name}
-                </p>
-                {SEED_USERS.filter((u) => u.organisationId === org.id).map(
-                  (seedUser) => {
-                    const isCurrent = seedUser.id === user.id;
-                    return (
-                      <DropdownMenuItem
-                        key={seedUser.id}
-                        onSelect={() => {
-                          signInAsSeedUser(seedUser.id);
-                          onNavigate?.();
-                        }}
-                        className={cn(isCurrent && "bg-[#ECEBE6] font-medium")}
-                      >
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] bg-[#EBF0EC] text-[10.5px] font-semibold text-[#385141]">
-                          {seedUser.initials}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[12.5px] text-[#252D2B]">
-                            {seedUser.name}
-                          </p>
-                          <p className="truncate text-[11px] text-[#777D77]">
-                            {formatRoleLabel(seedUser.role)}
-                          </p>
-                        </div>
-                        {isCurrent && (
-                          <span className="text-[10.5px] font-medium text-[#385141]">
-                            Active
-                          </span>
-                        )}
-                      </DropdownMenuItem>
-                    );
-                  },
-                )}
-              </div>
-            ))}
+            <DropdownMenuLabel>Signed in account</DropdownMenuLabel>
+            <div className="px-2.5 pb-2 space-y-0.5">
+              <p className="truncate text-[13px] font-medium text-[#252D2B]">
+                {user.name}
+              </p>
+              <p className="truncate font-mono text-[11px] text-[#777D77]">
+                {user.email}
+              </p>
+              <p className="text-[11px] text-[#777D77]">
+                {organisation.name} · {formatRoleLabel(user.role)}
+              </p>
+            </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onSelect={signOut}
+              onSelect={() => {
+                void signOut();
+              }}
               className="text-[#843B32] focus:bg-[#F7EAE8] focus:text-[#843B32]"
             >
               <LogOut className="h-3.5 w-3.5" />

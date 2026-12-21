@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { AlertCircle, RefreshCw, X } from "lucide-react";
 import { Outlet } from "react-router-dom";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/AuthContext";
 
 export function AppShell() {
+  const { dataError, isLoadingData, refreshWorkspace } = useAuth();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -55,7 +58,28 @@ export function AppShell() {
           onOpenCommand={() => setCommandOpen(true)}
         />
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1160px] px-4 py-7 sm:px-6 lg:px-10 lg:py-9">
+          <div className="mx-auto w-full max-w-[1160px] px-4 py-7 sm:px-6 lg:px-10 lg:py-9 space-y-6">
+            {dataError && (
+              <div
+                role="alert"
+                className="flex flex-col gap-3 rounded-[8px] border border-[#E2C3BE] bg-[#F7EAE8] px-4 py-3 text-[13px] text-[#843B32] sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{dataError}</span>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void refreshWorkspace()}
+                  disabled={isLoadingData}
+                  className="shrink-0 bg-white"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Retry</span>
+                </Button>
+              </div>
+            )}
             <Outlet />
           </div>
         </main>

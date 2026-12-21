@@ -25,7 +25,7 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const { signInByEmail } = useAuth();
+  const { signIn } = useAuth();
   const navigate = useNavigate();
   const [authError, setAuthError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -38,9 +38,9 @@ export function LoginPage() {
     },
   });
 
-  const onSubmit = (values: LoginFormValues) => {
+  const onSubmit = async (values: LoginFormValues) => {
     setAuthError(null);
-    const result = signInByEmail(values.email);
+    const result = await signIn(values.email, values.password);
     if (!result.ok) {
       setAuthError(
         result.error ??

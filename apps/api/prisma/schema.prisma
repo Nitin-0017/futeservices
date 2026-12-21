@@ -1,0 +1,379 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum Role {
+  designer
+  reviewer
+  marketing
+  sales
+}
+
+enum Department {
+  Design
+  Marketing
+  Sales
+  Commercial
+}
+
+enum ProjectStage {
+  CONCEPT_BRIEF
+  DESIGN_REVISION
+  PRE_LAUNCH
+  BASELINE_ISSUED
+}
+
+enum DocumentCategory {
+  PROJECT_BRIEF
+  DESIGN_ADDENDUM
+  LAUNCH_SPECIFICATION
+}
+
+enum FileType {
+  txt
+  pdf
+}
+
+enum VersionStatus {
+  baseline
+  compared
+  awaiting_comparison
+}
+
+enum ChangeStatus {
+  pending
+  approved
+  rejected
+  unchanged
+}
+
+enum ConfidenceLevel {
+  high
+  medium
+  inferred
+}
+
+enum DecisionOutcome {
+  approved
+  rejected
+}
+
+enum NotificationType {
+  revision_uploaded
+  review_required
+  change_approved
+  baseline_published
+}
+
+// -----------------------------------------------------------------------------
+// Models — Tenant Isolation via Composite Unique Constraints & Foreign Keys
+// -----------------------------------------------------------------------------
+// Every organisation-owned model stores `organisationId` and exposes
+// `@@unique([id, organisationId])`. Child models reference parents through
+// BOTH `[parentId, organisationId]`, guaranteeing at the PostgreSQL foreign-key
+// level that records from two different organisations can never be linked.
+
+model Organisation {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  code        String   @unique
+  region      String
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  memberships      Membership[]
+  projects         Project[]
+  documents        Document[]
+  documentVersions DocumentVersion[]
+  detectedChanges  DetectedChange[]
+  departmentImpact DepartmentImpact[]
+  reviewDecisions  ReviewDecision[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+
+  @@map("organisations")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  title        String
+  initials     String
+  isActive     Boolean  @default(true)
+  tokenVersion Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships      Membership[]
+  uploadedVersions DocumentVersion[] @relation("UploadedByUser")
+  reviewDecisions  ReviewDecision[]  @relation("ReviewerUser")
+  notifications    Notification[]    @relation("RecipientUser")
+  auditLogs        AuditLog[]        @relation("ActorUser")
+
+  @@index([email])
+  @@map("users")
+}
+
+model Membership {
+  id             String     @id @default(cuid())
+  userId         String
+  organisationId String
+  role           Role
+  department     Department
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organisationId])
+  @@unique([id, organisationId])
+  @@index([organisationId, role])
+  @@index([userId, isActive])
+  @@map("memberships")
+}
+
+model Project {
+  id                    String       @id @default(cuid())
+  organisationId        String
+  code                  String
+  name                  String
+  location              String
+  assetType             String
+  stage                 ProjectStage
+  leadName              String
+  summary               String
+  baselineVersionNumber String
+  latestVersionNumber   String
+  entranceFacade        String
+  clubhouseArea         String
+  salesGalleryOpening   String
+  apartmentMix          String?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  organisation    Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  documents       Document[]
+  documentVersions DocumentVersion[]
+  detectedChanges DetectedChange[]
+  reviewDecisions ReviewDecision[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+
+  @@unique([id, organisationId])
+  @@unique([organisationId, code])
+  @@index([organisationId, updatedAt])
+  @@map("projects")
+}
+
+model Document {
+  id              String           @id @default(cuid())
+  organisationId  String
+  projectId       String
+  title           String
+  category        DocumentCategory
+  latestVersionId String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  organisation    Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project         Project           @relation(fields: [projectId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  versions        DocumentVersion[]
+  detectedChanges DetectedChange[]
+
+  @@unique([id, organisationId])
+  @@index([organisationId, projectId])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id               String        @id @default(cuid())
+  organisationId   String
+  projectId        String
+  documentId       String
+  versionNumber    String
+  versionIndex     Int
+  fileName         String
+  fileType         FileType
+  fileSizeBytes    Int
+  storageKey       String?
+  uploadedByUserId String?
+  uploadedByName   String
+  uploadedByRole   Role
+  note             String
+  status           VersionStatus @default(baseline)
+  fullText         String
+  uploadedAt       DateTime      @default(now())
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project        Project          @relation(fields: [projectId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  document       Document         @relation(fields: [documentId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  uploadedByUser User?            @relation("UploadedByUser", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  clauses        DocumentClause[]
+  changesFrom    DetectedChange[] @relation("FromVersion")
+  changesTo      DetectedChange[] @relation("ToVersion")
+
+  @@unique([id, organisationId])
+  @@unique([documentId, versionNumber])
+  @@unique([documentId, versionIndex])
+  @@index([organisationId, projectId, uploadedAt])
+  @@map("document_versions")
+}
+
+model DocumentClause {
+  id                String          @id @default(cuid())
+  documentVersionId String
+  sectionRef        String
+  label             String
+  value             String
+  rawText           String
+  sortOrder         Int             @default(0)
+  createdAt         DateTime        @default(now())
+
+  documentVersion DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([documentVersionId, sectionRef])
+  @@index([documentVersionId, sortOrder])
+  @@map("document_clauses")
+}
+
+model DetectedChange {
+  id                  String          @id @default(cuid())
+  organisationId      String
+  projectId           String
+  documentId          String
+  fromVersionId       String
+  toVersionId         String
+  fromVersionNumber   String
+  toVersionNumber     String
+  attribute           String
+  summary             String
+  changeDelta         String?
+  previousValue       String
+  newValue            String
+  originalSectionRef  String
+  originalQuote       String
+  revisedSectionRef   String
+  revisedQuote        String
+  status              ChangeStatus    @default(pending)
+  confidence          ConfidenceLevel @default(high)
+  confidenceNote      String
+  explicitFact        String
+  detectedAt          DateTime        @default(now())
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  organisation    Organisation       @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project         Project            @relation(fields: [projectId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  document        Document           @relation(fields: [documentId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  fromVersion     DocumentVersion    @relation("FromVersion", fields: [fromVersionId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  toVersion       DocumentVersion    @relation("ToVersion", fields: [toVersionId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  impacts         DepartmentImpact[]
+  reviewDecisions ReviewDecision[]
+
+  @@unique([id, organisationId])
+  @@index([organisationId, projectId, status])
+  @@index([organisationId, status])
+  @@map("detected_changes")
+}
+
+model DepartmentImpact {
+  id              String     @id @default(cuid())
+  organisationId  String
+  changeId        String
+  department      Department
+  explanation     String
+  suggestedAction String
+  isInferred      Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+
+  organisation Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  change       DetectedChange @relation(fields: [changeId, organisationId], references: [id, organisationId], onDelete: Cascade)
+
+  @@unique([changeId, department])
+  @@index([organisationId, department])
+  @@map("department_impacts")
+}
+
+model ReviewDecision {
+  id             String          @id @default(cuid())
+  organisationId String
+  projectId      String
+  changeId       String
+  reviewerUserId String
+  reviewerName   String
+  reviewerEmail  String
+  decision       DecisionOutcome
+  comment        String
+  decidedAt      DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+
+  organisation Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project      Project        @relation(fields: [projectId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  change       DetectedChange @relation(fields: [changeId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  reviewerUser User           @relation("ReviewerUser", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, projectId, decidedAt])
+  @@index([organisationId, changeId])
+  @@map("review_decisions")
+}
+
+model Notification {
+  id              String           @id @default(cuid())
+  organisationId  String
+  projectId       String
+  recipientUserId String?
+  targetRoles     Role[]
+  title           String
+  body            String
+  type            NotificationType
+  href            String
+  readAt          DateTime?
+  createdAt       DateTime         @default(now())
+
+  organisation  Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project       Project      @relation(fields: [projectId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  recipientUser User?        @relation("RecipientUser", fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId, recipientUserId, readAt])
+  @@index([organisationId, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organisationId String
+  projectId      String?
+  actorUserId    String?
+  actorName      String
+  actorRole      Role
+  action         String
+  resourceType   String
+  resourceId     String?
+  detail         String
+  createdAt      DateTime @default(now())
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project      Project?     @relation(fields: [projectId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  actorUser    User?        @relation("ActorUser", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId, createdAt])
+  @@index([organisationId, projectId, createdAt])
+  @@map("audit_logs")
+}

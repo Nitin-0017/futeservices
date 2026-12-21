@@ -112,7 +112,10 @@ export function ProjectOfficePage() {
         action={renderPrimaryAction()}
       />
 
-      <PhaseNotice message="Showing synthetic seed records isolated to your active organisation. PostgreSQL persistence, file uploads, OpenAI comparisons, and approval mutations are scheduled for Phases 2–5." />
+      <PhaseNotice
+        label="Phase 2 live workspace"
+        message="Authenticated against the Express API with PostgreSQL tenant isolation and server-side RBAC. Document uploads (Phase 3), OpenAI comparisons (Phase 4), and Review Desk UI controls (Phase 5) remain queued."
+      />
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_340px]">
         {/* Primary Working Column */}

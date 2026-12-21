@@ -23,8 +23,26 @@ const DevAccessPage = import.meta.env.DEV
     )
   : null;
 
+function SessionLoadingScreen() {
+  return (
+    <div className="flex min-h-screen w-full items-center justify-center bg-[#F4F3EF]">
+      <div className="space-y-2 text-center">
+        <p className="text-[13.5px] font-medium text-[#252D2B]">
+          Verifying workspace session…
+        </p>
+        <p className="text-[12px] text-[#777D77]">
+          Project Change Desk
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function ProtectedRoutes() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoadingAuth } = useAuth();
+  if (isLoadingAuth) {
+    return <SessionLoadingScreen />;
+  }
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
@@ -32,7 +50,10 @@ function ProtectedRoutes() {
 }
 
 function PublicLoginRoute() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoadingAuth } = useAuth();
+  if (isLoadingAuth) {
+    return <SessionLoadingScreen />;
+  }
   if (isAuthenticated) {
     return <Navigate to="/" replace />;
   }

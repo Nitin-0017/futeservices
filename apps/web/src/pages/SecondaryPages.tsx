@@ -244,11 +244,11 @@ export function ReviewDeskPage() {
       />
 
       <PhaseNotice
-        label="Phase 5 approval workflow"
+        label="Phase 5 approval UI"
         message={
           isReviewer
-            ? "Persistent approve/reject actions, required reviewer comments, audit logging, and automatic Marketing/Sales notifications will be enabled in Phase 5."
-            : "Designers have read-only access to the review queue. Backend RBAC in Phase 2 will strictly reject approval requests from non-reviewer roles."
+            ? "The backend approval API enforces reviewer RBAC, comments, audit logs, and notifications. The interactive Review Desk approval controls will be wired in Phase 5."
+            : "Designers have read-only access to the review queue. The backend strictly rejects approval requests from non-reviewer roles."
         }
       />
 
@@ -482,7 +482,7 @@ export function OrganisationSettingsPage() {
               <Users className="h-3.5 w-3.5 text-[#789581]" />
               <span>Server-side enforcement</span>
             </div>
-            Organisation membership and RBAC checks move to Express middleware + Prisma queries in Phase 2.
+            Organisation membership and RBAC checks are enforced on the Express API and backed by composite PostgreSQL foreign keys.
           </div>
         </aside>
       </div>
