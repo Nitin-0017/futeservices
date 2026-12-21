@@ -351,7 +351,7 @@ export function ProjectDossierPage() {
 
               {/* Change Summary Callout */}
               {canSeePendingDetails && pendingChanges.length > 0 && (
-                <section className="rounded-[10px] border border-[#E5D4B3] bg-[#FBF8F1] p-5">
+                <section className="rounded-[10px] border border-[#E5D4B3] border-l-[3px] border-l-[#B58B43] bg-[#FBF8F1] p-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-1">
                       <p className="text-[13.5px] font-semibold text-[#7F5B20]">

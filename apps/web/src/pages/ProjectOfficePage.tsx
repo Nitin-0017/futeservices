@@ -165,7 +165,7 @@ export function ProjectOfficePage() {
                     }
                   />
                 ) : (
-                  <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+                  <div className="divide-y divide-[#E3E5DF] overflow-hidden rounded-[10px] border border-[#D5D8D2] border-l-[3px] border-l-[#789581] bg-white shadow-sheet">
                     {approvedForDept.map((change) => {
                       const project = projects.find(
                         (p) => p.id === change.projectId,
@@ -280,7 +280,7 @@ export function ProjectOfficePage() {
                     }
                   />
                 ) : (
-                  <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+                  <div className="divide-y divide-[#E3E5DF] overflow-hidden rounded-[10px] border border-[#D5D8D2] border-l-[3px] border-l-[#B58B43] bg-white shadow-sheet">
                     {pendingChanges.map((change) => {
                       const project = projects.find(
                         (p) => p.id === change.projectId,
@@ -440,32 +440,35 @@ export function ProjectOfficePage() {
                 <Link
                   key={project.id}
                   to={`/projects/${project.id}`}
-                  className="group block rounded-[10px] border border-[#DFE1DC] bg-white p-4 shadow-sheet transition-colors hover:border-[#789581]"
+                  className="group block rounded-[10px] border border-[#D5D8D2] bg-white p-4 shadow-sheet transition-colors hover:border-[#252D2B]/45"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-mono text-[11px] text-[#777D77]">
-                        {project.code} · {project.stage}
+                      <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#5E6560]">
+                        <span className="rounded-[4px] bg-[#EFEFE9] px-1.5 py-0.5 font-medium text-[#1D2422]">
+                          {project.code}
+                        </span>
+                        <span>{project.stage}</span>
                       </p>
-                      <h3 className="mt-0.5 text-[15.5px] font-semibold tracking-[-0.015em] text-[#252D2B] group-hover:text-[#385141]">
+                      <h3 className="mt-1.5 text-[15.5px] font-semibold tracking-[-0.015em] text-[#1D2422] group-hover:text-[#385141]">
                         {project.name}
                       </h3>
                     </div>
-                    <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[#949993] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#252D2B]" />
+                    <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[#8C938D] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#1D2422]" />
                   </div>
-                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#777D77]">
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#666C66]">
                     {project.location}
                   </p>
-                  <div className="mt-3 flex items-center justify-between border-t border-[#DFE1DC] pt-2.5 text-[12px] text-[#5E6560]">
+                  <div className="mt-3 flex items-center justify-between border-t border-[#E3E5DF] pt-2.5 text-[12px] text-[#5E6560]">
                     <span>
                       Baseline{" "}
-                      <span className="font-mono text-[#252D2B]">
+                      <span className="font-mono font-medium text-[#1D2422]">
                         {project.baselineVersionNumber}
                       </span>
                     </span>
                     <span>
                       Latest{" "}
-                      <span className="font-mono font-medium text-[#252D2B]">
+                      <span className="font-mono font-semibold text-[#1D2422]">
                         {project.latestVersionNumber}
                       </span>
                     </span>
@@ -494,20 +497,20 @@ export function ProjectOfficePage() {
           {/* Recent Activity Log */}
           <section className="space-y-3">
             <SectionHeading title="Recent activity" />
-            <ol className="relative space-y-4 border-l border-[#DFE1DC] pl-4 ml-1">
+            <ol className="relative space-y-4 border-l border-[#C9CCC6] pl-4 ml-1">
               {recentAudit.map((entry) => (
                 <li key={entry.id} className="relative space-y-0.5">
                   <span
-                    className="absolute -left-[20.5px] top-1.5 h-2 w-2 rounded-full border border-[#DFE1DC] bg-white"
+                    className="absolute -left-[20.5px] top-1.5 h-2 w-2 rounded-full border-2 border-[#789581] bg-[#F4F3EF]"
                     aria-hidden="true"
                   />
-                  <p className="text-[13px] font-medium leading-snug text-[#252D2B]">
+                  <p className="text-[13px] font-semibold leading-snug text-[#1D2422]">
                     {entry.action}
                   </p>
-                  <p className="text-[12px] leading-relaxed text-[#777D77]">
+                  <p className="text-[12px] leading-relaxed text-[#5E6560]">
                     {entry.detail}
                   </p>
-                  <p className="pt-0.5 text-[11px] tabular-nums text-[#949993]">
+                  <p className="pt-0.5 text-[11px] tabular-nums text-[#777D77]">
                     {entry.actorName} · {formatShortDate(entry.timestamp)}
                   </p>
                 </li>

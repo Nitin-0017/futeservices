@@ -18,23 +18,23 @@ export function SectionHeading({
   return (
     <div
       className={cn(
-        "flex items-end justify-between gap-4 pb-3 border-b border-[#DFE1DC]",
+        "flex items-end justify-between gap-4 pb-2.5 border-b border-[#D5D8D2]",
         className,
       )}
     >
       <div>
         <div className="flex items-center gap-2">
-          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#252D2B]">
+          <h2 className="text-[14.5px] font-semibold tracking-[-0.012em] text-[#1D2422]">
             {title}
           </h2>
           {typeof count === "number" && (
-            <span className="tabular-nums rounded-[5px] bg-[#ECEBE6] px-1.5 py-0.5 text-[11.5px] font-medium text-[#5E6560]">
+            <span className="tabular-nums rounded-[5px] bg-[#252D2B]/[0.07] px-1.5 py-0.5 text-[11px] font-semibold text-[#3B4440]">
               {count}
             </span>
           )}
         </div>
         {description && (
-          <p className="mt-0.5 text-[13px] text-[#777D77]">{description}</p>
+          <p className="mt-0.5 text-[13px] text-[#666C66]">{description}</p>
         )}
       </div>
       {action && <div className="shrink-0">{action}</div>}

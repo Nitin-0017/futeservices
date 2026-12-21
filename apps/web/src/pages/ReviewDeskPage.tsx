@@ -307,7 +307,7 @@ export function ReviewDeskPage() {
         {/* REVIEW QUEUE */}
         <TabsContent value="queue" className="space-y-5">
           {/* Status Pills + Filters */}
-          <div className="flex flex-col gap-3 rounded-[10px] border border-[#DFE1DC] bg-white p-4 shadow-sheet">
+          <div className="flex flex-col gap-3 rounded-[10px] border border-[#D5D8D2] bg-white p-4 shadow-sheet">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
@@ -329,8 +329,8 @@ export function ReviewDeskPage() {
                       }}
                       className={`rounded-[6px] border px-2.5 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
                         active
-                          ? "border-[#252D2B] bg-[#252D2B] text-white"
-                          : "border-[#DFE1DC] bg-[#F9F9F6] text-[#5E6560] hover:border-[#C9CCC6] hover:text-[#252D2B]"
+                          ? "border-[#1D2422] bg-[#1D2422] text-white"
+                          : "border-[#D5D8D2] bg-[#F4F3EF] text-[#565D58] hover:border-[#B9BEB6] hover:text-[#1D2422]"
                       }`}
                     >
                       {item.label}
@@ -452,8 +452,8 @@ export function ReviewDeskPage() {
                             onClick={() => setSelectedChangeId(item.id)}
                             className={`cursor-pointer ${
                               isSelected
-                                ? "bg-[#EBF0EC]/65 hover:bg-[#EBF0EC]/75"
-                                : "hover:bg-[#F9F9F6]"
+                                ? "bg-[#1D2422]/[0.05] shadow-[inset_3px_0_0_#789581] hover:bg-[#1D2422]/[0.07]"
+                                : "hover:bg-[#F5F5F0]"
                             }`}
                           >
                             <TableCell>
@@ -508,8 +508,8 @@ export function ReviewDeskPage() {
 
               {/* Detail & Side-by-Side Evidence Panel */}
               {selectedChange && (
-                <aside className="rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet p-5 space-y-5 h-fit">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DFE1DC] pb-4">
+                <aside className="rounded-[10px] border border-[#D5D8D2] bg-white shadow-sheet p-5 space-y-5 h-fit">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E3E5DF] pb-4">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#777D77]">
                         <span className="rounded-[4px] border border-[#DFE1DC] bg-[#F9F9F6] px-1.5 py-0.5 font-medium uppercase tracking-[0.04em] text-[#252D2B]">
@@ -536,7 +536,7 @@ export function ReviewDeskPage() {
 
                   {/* Reviewer Actions */}
                   {isReviewer && selectedChange.status === "pending" && (
-                    <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-[#DFE1DC] bg-[#F9F9F6] p-3">
+                    <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-[#D5D8D2] bg-[#F4F3EF] p-3">
                       <Button
                         size="sm"
                         variant="accent"

@@ -38,36 +38,36 @@ export function CodeComparison({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet",
+        "overflow-hidden rounded-[10px] border border-[#D5D8D2] bg-white shadow-sheet",
         className,
       )}
     >
-      <div className="grid grid-cols-1 divide-y divide-[#DFE1DC] md:grid-cols-2 md:divide-x md:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-[#D5D8D2] md:grid-cols-2 md:divide-x md:divide-y-0">
         {/* Previous Version Pane */}
         <div className="min-w-0">
-          <div className="flex items-center justify-between gap-2 border-b border-[#DFE1DC] bg-[#F9F9F6] px-3.5 py-2">
+          <div className="flex items-center justify-between gap-2 border-b border-[#D5D8D2] bg-[#F0F0EB] px-3.5 py-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <FileText className="h-3.5 w-3.5 shrink-0 text-[#777D77]" />
-              <span className="truncate font-mono text-[11.5px] font-medium text-[#252D2B]">
+              <FileText className="h-3.5 w-3.5 shrink-0 text-[#843B32]" />
+              <span className="truncate font-mono text-[11.5px] font-semibold text-[#1D2422]">
                 {beforeLabel}
               </span>
             </div>
-            <span className="shrink-0 text-[10.5px] font-medium uppercase tracking-[0.05em] text-[#843B32]">
+            <span className="shrink-0 rounded-[4px] bg-[#F7EAE8] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.05em] text-[#843B32]">
               {sectionRef || "Before"}
             </span>
           </div>
 
-          <div className="p-3 font-mono text-[12px] leading-[1.65] overflow-x-auto">
+          <div className="p-3 font-mono text-[12px] leading-[1.65] overflow-x-auto bg-[#FFFEFD]">
             {hasBefore ? (
               <div className="space-y-1">
                 {beforeLines.map((line, index) => (
                   <div
                     key={index}
                     className={cn(
-                      "flex items-start gap-2.5 rounded-[5px] px-2 py-1",
+                      "flex items-start gap-2.5 rounded-[5px] px-2.5 py-1.5",
                       changeType === "unchanged"
-                        ? "bg-[#F9F9F6] text-[#5E6560]"
-                        : "bg-[#F7EAE8]/75 text-[#6D2E27]",
+                        ? "bg-[#F4F3EF] text-[#565D58]"
+                        : "border-l-2 border-[#C27A71] bg-[#F7EAE8]/90 text-[#662922]",
                     )}
                   >
                     <span className="select-none shrink-0 font-semibold opacity-65">
@@ -87,29 +87,29 @@ export function CodeComparison({
 
         {/* Revised Version Pane */}
         <div className="min-w-0">
-          <div className="flex items-center justify-between gap-2 border-b border-[#DFE1DC] bg-[#F9F9F6] px-3.5 py-2">
+          <div className="flex items-center justify-between gap-2 border-b border-[#D5D8D2] bg-[#F0F0EB] px-3.5 py-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <FileText className="h-3.5 w-3.5 shrink-0 text-[#789581]" />
-              <span className="truncate font-mono text-[11.5px] font-medium text-[#252D2B]">
+              <FileText className="h-3.5 w-3.5 shrink-0 text-[#31563C]" />
+              <span className="truncate font-mono text-[11.5px] font-semibold text-[#1D2422]">
                 {afterLabel}
               </span>
             </div>
-            <span className="shrink-0 text-[10.5px] font-medium uppercase tracking-[0.05em] text-[#31563C]">
+            <span className="shrink-0 rounded-[4px] bg-[#EBF1EC] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.05em] text-[#31563C]">
               {sectionRef || "After"}
             </span>
           </div>
 
-          <div className="p-3 font-mono text-[12px] leading-[1.65] overflow-x-auto">
+          <div className="p-3 font-mono text-[12px] leading-[1.65] overflow-x-auto bg-[#FEFFFE]">
             {hasAfter ? (
               <div className="space-y-1">
                 {afterLines.map((line, index) => (
                   <div
                     key={index}
                     className={cn(
-                      "flex items-start gap-2.5 rounded-[5px] px-2 py-1",
+                      "flex items-start gap-2.5 rounded-[5px] px-2.5 py-1.5",
                       changeType === "unchanged"
-                        ? "bg-[#F9F9F6] text-[#5E6560]"
-                        : "bg-[#EBF1EC]/85 text-[#264730]",
+                        ? "bg-[#F4F3EF] text-[#565D58]"
+                        : "border-l-2 border-[#789581] bg-[#EBF1EC] text-[#21402B]",
                     )}
                   >
                     <span className="select-none shrink-0 font-semibold opacity-65">

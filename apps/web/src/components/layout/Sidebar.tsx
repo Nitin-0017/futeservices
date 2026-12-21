@@ -33,7 +33,7 @@ interface SidebarProps {
 export function BrandMark() {
   return (
     <div
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-[#252D2B] text-[#F4F3EF]"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-white/15 bg-white/[0.08] text-[#F4F3EF]"
       aria-hidden="true"
     >
       <svg
@@ -93,8 +93,8 @@ export function Sidebar({
           cn(
             "group relative flex items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-[13.5px] font-medium transition-colors",
             isActive
-              ? "bg-[#ECEBE6] text-[#252D2B]"
-              : "text-[#5E6560] hover:bg-[#F4F3EF] hover:text-[#252D2B]",
+              ? "bg-[#2A3531] text-white"
+              : "text-[#B4BCB7] hover:bg-white/[0.06] hover:text-[#F4F3EF]",
             !showLabel && "justify-center px-0",
           )
         }
@@ -110,7 +110,7 @@ export function Sidebar({
             <Icon
               className={cn(
                 "h-4 w-4 shrink-0 transition-colors",
-                isActive ? "text-[#252D2B]" : "text-[#777D77] group-hover:text-[#252D2B]",
+                isActive ? "text-[#9AB6A3]" : "text-[#8A948E] group-hover:text-[#D5DCD7]",
               )}
               strokeWidth={1.75}
             />
@@ -120,10 +120,10 @@ export function Sidebar({
             {showLabel && count > 0 && (
               <span
                 className={cn(
-                  "tabular-nums rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium leading-none",
+                  "tabular-nums rounded-[5px] border px-1.5 py-0.5 text-[11px] font-medium leading-none",
                   item.badgeType === "pending_reviews"
-                    ? "bg-[#F8F2E6] text-[#7F5B20]"
-                    : "bg-[#EBF0EC] text-[#385141]",
+                    ? "border-[#B58B43]/35 bg-[#B58B43]/20 text-[#E7CA8E]"
+                    : "border-[#789581]/35 bg-[#789581]/22 text-[#C2D8C8]",
                 )}
               >
                 {count}
@@ -131,7 +131,7 @@ export function Sidebar({
             )}
             {!showLabel && count > 0 && (
               <span
-                className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#789581]"
+                className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#9AB6A3]"
                 aria-hidden="true"
               />
             )}
@@ -160,14 +160,14 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "flex h-full flex-col border-r border-[#DFE1DC] bg-white transition-[width] duration-200 ease-out",
+        "flex h-full flex-col border-r border-[#2B3531] bg-[#1D2422] text-[#F4F3EF] transition-[width] duration-200 ease-out",
         isMobile ? "w-[264px]" : collapsed ? "w-[68px]" : "w-[252px]",
       )}
     >
       {/* Brand Header */}
       <div
         className={cn(
-          "flex h-14 items-center border-b border-[#DFE1DC] px-4",
+          "flex h-14 items-center border-b border-white/[0.08] px-4",
           !showLabel && "justify-center px-0",
         )}
       >
@@ -175,10 +175,10 @@ export function Sidebar({
           <BrandMark />
           {showLabel && (
             <div className="min-w-0">
-              <p className="truncate text-[13.5px] font-semibold leading-tight tracking-[-0.015em] text-[#252D2B]">
+              <p className="truncate text-[13.5px] font-semibold leading-tight tracking-[-0.015em] text-white">
                 Project Change Desk
               </p>
-              <p className="truncate text-[11px] text-[#777D77]">
+              <p className="truncate text-[11px] text-[#96A09A]">
                 Change Governance
               </p>
             </div>
@@ -188,15 +188,15 @@ export function Sidebar({
 
       {/* Organisation Scope Block */}
       {showLabel ? (
-        <div className="mx-3 mt-3 rounded-[8px] border border-[#DFE1DC] bg-[#F9F9F6] px-3 py-2.5">
-          <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.07em] text-[#777D77]">
-            <ShieldCheck className="h-3 w-3 text-[#789581]" />
+        <div className="mx-3 mt-3 rounded-[8px] border border-white/[0.08] bg-[#252D2B] px-3 py-2.5">
+          <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.07em] text-[#96A09A]">
+            <ShieldCheck className="h-3 w-3 text-[#9AB6A3]" />
             <span>Isolated Tenant</span>
           </div>
-          <p className="mt-1 truncate text-[13px] font-semibold text-[#252D2B]">
+          <p className="mt-1 truncate text-[13px] font-semibold text-white">
             {organisation.name}
           </p>
-          <p className="truncate text-[11.5px] text-[#777D77]">
+          <p className="truncate text-[11.5px] text-[#9FA9A3]">
             {organisation.region}
           </p>
         </div>
@@ -204,7 +204,7 @@ export function Sidebar({
         <div className="mt-3 flex justify-center">
           <Tooltip delayDuration={150}>
             <TooltipTrigger asChild>
-              <div className="flex h-9 w-9 items-center justify-center rounded-[7px] border border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-semibold text-[#252D2B]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-[7px] border border-white/[0.1] bg-[#252D2B] text-[11px] font-semibold text-[#F4F3EF]">
                 {organisation.code.slice(0, 2)}
               </div>
             </TooltipTrigger>
@@ -222,7 +222,7 @@ export function Sidebar({
       >
         <div className="space-y-0.5">
           {showLabel && (
-            <p className="px-2.5 pb-1.5 text-[10.5px] font-medium uppercase tracking-[0.07em] text-[#949993]">
+            <p className="px-2.5 pb-1.5 text-[10.5px] font-medium uppercase tracking-[0.07em] text-[#7B8680]">
               Workspace
             </p>
           )}
@@ -231,7 +231,7 @@ export function Sidebar({
 
         <div className="space-y-0.5">
           {showLabel && (
-            <p className="px-2.5 pb-1.5 text-[10.5px] font-medium uppercase tracking-[0.07em] text-[#949993]">
+            <p className="px-2.5 pb-1.5 text-[10.5px] font-medium uppercase tracking-[0.07em] text-[#7B8680]">
               Governance
             </p>
           )}
@@ -241,13 +241,13 @@ export function Sidebar({
 
       {/* Collapse Toggle (Desktop) */}
       {!isMobile && (
-        <div className="border-t border-[#DFE1DC] px-3 py-2">
+        <div className="border-t border-white/[0.08] px-3 py-2">
           <button
             type="button"
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className={cn(
-              "flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-[12.5px] font-medium text-[#777D77] transition-colors hover:bg-[#F4F3EF] hover:text-[#252D2B] cursor-pointer",
+              "flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-[12.5px] font-medium text-[#96A09A] transition-colors hover:bg-white/[0.06] hover:text-white cursor-pointer",
               collapsed && "justify-center px-0",
             )}
           >
@@ -263,31 +263,31 @@ export function Sidebar({
         </div>
       )}
 
-      {/* Active User / Dev Account Switcher */}
-      <div className="border-t border-[#DFE1DC] p-3">
+      {/* Active User Menu */}
+      <div className="border-t border-white/[0.08] bg-[#19201E] p-3">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-[7px] p-1.5 text-left transition-colors hover:bg-[#F4F3EF] cursor-pointer",
+                "flex w-full items-center gap-2.5 rounded-[7px] p-1.5 text-left transition-colors hover:bg-white/[0.07] cursor-pointer",
                 !showLabel && "justify-center",
               )}
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[#EBF0EC] text-[12px] font-semibold text-[#385141]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-[#789581]/35 bg-[#789581]/20 text-[12px] font-semibold text-[#C8DDD0]">
                 {user.initials}
               </span>
               {showLabel && (
                 <>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium text-[#252D2B]">
+                    <p className="truncate text-[13px] font-medium text-white">
                       {user.name}
                     </p>
-                    <p className="truncate text-[11.5px] text-[#777D77]">
+                    <p className="truncate text-[11.5px] text-[#96A09A]">
                       {formatRoleLabel(user.role)} · {user.department}
                     </p>
                   </div>
-                  <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-[#949993]" />
+                  <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-[#7B8680]" />
                 </>
               )}
             </button>

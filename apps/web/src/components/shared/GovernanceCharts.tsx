@@ -45,7 +45,7 @@ export function DepartmentImpactsBarChart({ changes }: GovernanceChartsProps) {
   if (data.length === 0) return null;
 
   return (
-    <div className="rounded-[10px] border border-[#DFE1DC] bg-white p-4 shadow-sheet space-y-3">
+    <div className="rounded-[10px] border border-[#D5D8D2] bg-white p-4 shadow-sheet space-y-3">
       <div>
         <h3 className="text-[13px] font-semibold text-[#252D2B]">
           Impacts by department
@@ -126,7 +126,7 @@ export function ReviewStatusDonutChart({ changes }: GovernanceChartsProps) {
   ].filter((d) => d.value > 0);
 
   return (
-    <div className="rounded-[10px] border border-[#DFE1DC] bg-white p-4 shadow-sheet space-y-3">
+    <div className="rounded-[10px] border border-[#D5D8D2] bg-white p-4 shadow-sheet space-y-3">
       <div>
         <h3 className="text-[13px] font-semibold text-[#252D2B]">
           Review status

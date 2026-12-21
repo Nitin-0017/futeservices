@@ -43,7 +43,7 @@ export function AppShell() {
               type="button"
               onClick={() => setMobileNavOpen(false)}
               aria-label="Close menu"
-              className="absolute right-3 top-3 rounded-[6px] p-1.5 text-[#777D77] hover:bg-[#ECEBE6] hover:text-[#252D2B] cursor-pointer"
+              className="absolute right-3 top-3 rounded-[6px] p-1.5 text-[#B4BCB7] hover:bg-white/10 hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>

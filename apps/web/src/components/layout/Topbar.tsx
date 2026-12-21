@@ -48,7 +48,7 @@ export function Topbar({ onOpenMobileNav, onOpenCommand }: TopbarProps) {
     : ROUTE_TITLES[location.pathname] ?? "Workspace";
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#DFE1DC] bg-[#F4F3EF]/90 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#D5D8D2] bg-[#F4F3EF]/95 px-4 sm:px-6 lg:px-8">
       {/* Left: Mobile trigger + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <Button
@@ -100,8 +100,8 @@ export function Topbar({ onOpenMobileNav, onOpenCommand }: TopbarProps) {
           </kbd>
         </button>
 
-        <span className="hidden xl:inline-flex items-center gap-1.5 rounded-[6px] border border-[#DFE1DC] bg-white px-2.5 py-1 text-[12px] font-medium text-[#5E6560]">
-          <ShieldCheck className="h-3.5 w-3.5 text-[#789581]" />
+        <span className="hidden xl:inline-flex items-center gap-1.5 rounded-[6px] border border-[#D5D8D2] bg-[#ECECE6]/80 px-2.5 py-1 text-[12px] font-medium text-[#3B4440]">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#5E7C68]" />
           <span>{formatRoleLabel(user.role)} view</span>
         </span>
 

@@ -63,22 +63,37 @@ export function FileTree({
           className={cn(
             "flex w-full items-center gap-1.5 rounded-[6px] py-1.5 pr-2.5 text-left text-[12.5px] transition-colors cursor-pointer",
             isSelected
-              ? "bg-[#EBF0EC] font-medium text-[#252D2B]"
-              : "text-[#5E6560] hover:bg-[#F4F3EF] hover:text-[#252D2B]",
+              ? "bg-[#1D2422] font-medium text-[#F4F3EF]"
+              : "text-[#4D5550] hover:bg-[#EFEFE9] hover:text-[#1D2422]",
           )}
         >
           {isFolder ? (
             <>
               <ChevronRight
                 className={cn(
-                  "h-3.5 w-3.5 shrink-0 text-[#949993] transition-transform",
-                  isExpanded && "rotate-90 text-[#252D2B]",
+                  "h-3.5 w-3.5 shrink-0 transition-transform",
+                  isSelected
+                    ? "text-[#B8C2BC]"
+                    : "text-[#8C938D]",
+                  isExpanded && (isSelected ? "rotate-90 text-white" : "rotate-90 text-[#1D2422]"),
                 )}
               />
               {isExpanded ? (
-                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#789581]" strokeWidth={1.75} />
+                <FolderOpen
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    isSelected ? "text-[#9AB6A3]" : "text-[#5E7C68]",
+                  )}
+                  strokeWidth={1.75}
+                />
               ) : (
-                <Folder className="h-3.5 w-3.5 shrink-0 text-[#789581]" strokeWidth={1.75} />
+                <Folder
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    isSelected ? "text-[#9AB6A3]" : "text-[#5E7C68]",
+                  )}
+                  strokeWidth={1.75}
+                />
               )}
             </>
           ) : (
@@ -87,7 +102,7 @@ export function FileTree({
               <FileText
                 className={cn(
                   "h-3.5 w-3.5 shrink-0",
-                  isSelected ? "text-[#385141]" : "text-[#949993]",
+                  isSelected ? "text-[#9AB6A3]" : "text-[#7F8680]",
                 )}
                 strokeWidth={1.75}
               />
@@ -95,7 +110,14 @@ export function FileTree({
           )}
           <span className="min-w-0 flex-1 truncate">{node.name}</span>
           {node.meta && (
-            <span className="shrink-0 font-mono text-[10.5px] text-[#949993]">
+            <span
+              className={cn(
+                "shrink-0 rounded-[4px] px-1.5 py-0.5 font-mono text-[10.5px] leading-none",
+                isSelected
+                  ? "bg-white/10 text-[#C8DDD0]"
+                  : "bg-[#EFEFE9] text-[#5E6560]",
+              )}
+            >
               {node.meta}
             </span>
           )}
@@ -114,7 +136,7 @@ export function FileTree({
     <nav
       aria-label="Document hierarchy"
       className={cn(
-        "rounded-[10px] border border-[#DFE1DC] bg-white p-2 shadow-sheet",
+        "rounded-[10px] border border-[#D5D8D2] bg-[#FAF9F6] p-2 shadow-sheet",
         className,
       )}
     >

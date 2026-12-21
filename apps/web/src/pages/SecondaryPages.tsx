@@ -158,11 +158,16 @@ export function DocumentsPage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[270px_1fr]">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[248px_1fr]">
           <aside className="space-y-2.5">
-            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-              Repository navigator
-            </p>
+            <div className="flex items-center justify-between px-0.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#565D58]">
+                Repository tree
+              </p>
+              <span className="font-mono text-[10.5px] text-[#777D77]">
+                {documents.length} docs
+              </span>
+            </div>
             <FileTree
               elements={treeElements}
               initialExpandedIds={initialExpandedIds}
@@ -177,45 +182,41 @@ export function DocumentsPage() {
             <FramePanel>
               <Table>
                 <TableHeader>
-                  <TableRow className="hover:bg-[#F9F9F6]">
-                    <TableHead>Document name</TableHead>
+                  <TableRow className="hover:bg-[#F0F0EB]">
+                    <TableHead>Document</TableHead>
                     <TableHead>Project</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Latest version</TableHead>
-                    <TableHead>Last uploaded by</TableHead>
+                    <TableHead>Version</TableHead>
+                    <TableHead className="hidden 2xl:table-cell">Uploaded by</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {rows.map(({ doc, project, latest, versions }) => (
                     <TableRow key={doc.id}>
-                      <TableCell>
+                      <TableCell className="min-w-[180px]">
                         <Link
                           to={`/projects/${doc.projectId}?tab=documents`}
                           className="group block"
                         >
-                          <p className="font-medium text-[#252D2B] group-hover:text-[#385141]">
+                          <p className="font-semibold text-[#1D2422] group-hover:text-[#385141]">
                             {doc.title}
                           </p>
-                          <p className="mt-0.5 text-[12px] text-[#777D77]">
-                            {doc.category} · {versions.length}{" "}
-                            {versions.length === 1 ? "version" : "versions"}
+                          <p className="mt-0.5 text-[11.5px] text-[#666C66]">
+                            {doc.category} · {latest ? latest.fileType.toUpperCase() : "—"} ·{" "}
+                            {versions.length} {versions.length === 1 ? "version" : "versions"}
                           </p>
                         </Link>
                       </TableCell>
-                      <TableCell className="text-[#5E6560]">
+                      <TableCell className="text-[#565D58] whitespace-nowrap">
                         {project?.name ?? "—"}
                       </TableCell>
-                      <TableCell className="font-mono text-[12px] text-[#5E6560]">
-                        {latest ? latest.fileType.toUpperCase() : "—"}
-                      </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         {latest ? (
                           <div>
-                            <span className="inline-flex rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[12px] font-medium text-[#252D2B]">
+                            <span className="inline-flex rounded-[5px] border border-[#D5D8D2] bg-[#F0F0EB] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#1D2422]">
                               {latest.versionNumber}
                             </span>
-                            <p className="mt-0.5 text-[11.5px] tabular-nums text-[#949993]">
+                            <p className="mt-0.5 text-[11px] tabular-nums text-[#777D77]">
                               {formatFileSize(latest.fileSizeBytes)}
                             </p>
                           </div>
@@ -223,39 +224,51 @@ export function DocumentsPage() {
                           "—"
                         )}
                       </TableCell>
-                      <TableCell className="text-[#5E6560]">
-                        <p className="text-[13px] text-[#252D2B]">
+                      <TableCell className="hidden 2xl:table-cell text-[#565D58]">
+                        <p className="text-[12.5px] font-medium text-[#1D2422]">
                           {latest?.uploadedByName ?? "—"}
                         </p>
-                        <p className="text-[11.5px] tabular-nums text-[#949993]">
+                        <p className="text-[11px] tabular-nums text-[#777D77]">
                           {latest ? formatDateTime(latest.uploadedAt) : ""}
                         </p>
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
                           {isDesigner && (
                             <Button
                               variant="outline"
                               size="sm"
                               onClick={() => setRevisionTargetDoc(doc)}
+                              className="h-8 px-2.5 text-[12px]"
                             >
                               <Upload className="h-3.5 w-3.5" />
                               <span>New version</span>
                             </Button>
                           )}
                           {latest?.hasStoredFile && (
-                            <Button variant="ghost" size="sm" asChild>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              asChild
+                              className="h-8 px-2 text-[12px]"
+                            >
                               <a
                                 href={api.getVersionDownloadUrl(doc.id, latest.id)}
                                 download
                                 title="Download latest original file"
+                                aria-label={`Download ${doc.title}`}
                               >
                                 <Download className="h-3.5 w-3.5" />
-                                <span>Download</span>
+                                <span className="sr-only sm:not-sr-only">Download</span>
                               </a>
                             </Button>
                           )}
-                          <Button variant="ghost" size="sm" asChild>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            asChild
+                            className="h-8 px-2.5 text-[12px]"
+                          >
                             <Link to={`/projects/${doc.projectId}?tab=documents`}>
                               Open
                             </Link>
@@ -341,22 +354,22 @@ export function ChangeIntelligencePage() {
           }
         />
       ) : (
-        <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+        <div className="divide-y divide-[#E3E5DF] overflow-hidden rounded-[10px] border border-[#D5D8D2] bg-white shadow-sheet">
           {visibleChanges.map((change) => {
             const project = projects.find((p) => p.id === change.projectId);
             return (
               <Link
                 key={change.id}
                 to={`/projects/${change.projectId}?tab=changes&change=${change.id}`}
-                className="group flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#F9F9F6] sm:flex-row sm:items-start sm:justify-between"
+                className="group flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#F5F5F0] sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#777D77]">
-                    <span className="font-medium text-[#252D2B]">
+                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#666C66]">
+                    <span className="font-semibold text-[#1D2422]">
                       {project?.name}
                     </span>
                     <span className="text-[#C9CCC6]">·</span>
-                    <span className="font-mono text-[11px]">
+                    <span className="rounded-[4px] bg-[#EFEFE9] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#3B4440]">
                       {change.fromVersionNumber} → {change.toVersionNumber}
                     </span>
                     <span className="text-[#C9CCC6]">·</span>
@@ -364,16 +377,16 @@ export function ChangeIntelligencePage() {
                       {change.originalEvidence.sectionRef}
                     </span>
                   </div>
-                  <p className="text-[15px] font-medium text-[#252D2B] group-hover:text-[#385141]">
+                  <p className="text-[15px] font-semibold text-[#1D2422] group-hover:text-[#385141]">
                     {change.summary}
                   </p>
-                  <p className="text-[13px] tabular-nums text-[#5E6560]">
-                    <span className="line-through text-[#949993]">
-                      {change.previousValue}
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] tabular-nums">
+                    <span className="rounded-[4px] bg-[#F7EAE8] px-1.5 py-0.5 line-through text-[#843B32]">
+                      {change.previousValue || "Not present"}
                     </span>
-                    <span className="mx-2 text-[#949993]">→</span>
-                    <span className="font-medium text-[#252D2B]">
-                      {change.newValue}
+                    <span className="text-[#949993]">→</span>
+                    <span className="rounded-[4px] bg-[#EBF1EC] px-1.5 py-0.5 font-medium text-[#24432E]">
+                      {change.newValue || "Removed"}
                     </span>
                   </p>
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -446,20 +459,30 @@ export function NotificationsPage() {
               key={item.id}
               to={item.href}
               onClick={() => markNotificationRead(item.id)}
-              className="flex items-start gap-3 rounded-[10px] border border-[#DFE1DC] bg-white px-5 py-4 shadow-sheet transition-colors hover:bg-[#F9F9F6]"
+              className={`flex items-start gap-3 rounded-[10px] border px-5 py-4 shadow-sheet transition-colors ${
+                item.read
+                  ? "border-[#DFE1DC] bg-[#FAF9F6] hover:bg-white"
+                  : "border-[#D5D8D2] border-l-[3px] border-l-[#789581] bg-white hover:bg-[#F5F5F0]"
+              }`}
             >
               <span
                 className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
-                  item.read ? "bg-[#DFE1DC]" : "bg-[#789581]"
+                  item.read ? "bg-[#D5D8D2]" : "bg-[#789581]"
                 }`}
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-[14px] font-medium text-[#252D2B]">
+                  <p
+                    className={`text-[14px] ${
+                      item.read
+                        ? "font-medium text-[#565D58]"
+                        : "font-semibold text-[#1D2422]"
+                    }`}
+                  >
                     {item.title}
                   </p>
-                  <span className="tabular-nums text-[12px] text-[#949993]">
+                  <span className="tabular-nums text-[12px] text-[#777D77]">
                     {formatShortDate(item.createdAt)}
                   </span>
                 </div>
@@ -495,33 +518,39 @@ export function OrganisationSettingsPage() {
             description="Users from other organisations are never listed or permitted access."
           />
 
-          <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+          <div className="divide-y divide-[#E3E5DF] overflow-hidden rounded-[10px] border border-[#D5D8D2] bg-white shadow-sheet">
             {organisationMembers.map((member) => (
               <div
                 key={member.id}
-                className="flex items-center justify-between gap-4 px-5 py-3.5"
+                className="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-[#F5F5F0]"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[#EBF0EC] text-[12px] font-semibold text-[#385141]">
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[12px] font-semibold ${
+                      member.id === user.id
+                        ? "bg-[#1D2422] text-[#F4F3EF]"
+                        : "border border-[#D5D8D2] bg-[#EBF0EC] text-[#31563C]"
+                    }`}
+                  >
                     {member.initials}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-[13.5px] font-medium text-[#252D2B]">
+                    <p className="truncate text-[13.5px] font-semibold text-[#1D2422]">
                       {member.name}
                       {member.id === user.id && (
-                        <span className="ml-2 text-[11px] font-normal text-[#789581]">
-                          (You)
+                        <span className="ml-2 rounded-[4px] bg-[#EBF0EC] px-1.5 py-0.5 text-[10.5px] font-medium text-[#31563C]">
+                          You
                         </span>
                       )}
                     </p>
-                    <p className="truncate font-mono text-[11.5px] text-[#777D77]">
+                    <p className="truncate font-mono text-[11.5px] text-[#666C66]">
                       {member.email}
                     </p>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <DeptBadge department={member.department} />
-                  <span className="rounded-[5px] border border-[#DFE1DC] bg-white px-2 py-0.5 text-[11.5px] font-medium text-[#252D2B]">
+                  <span className="rounded-[5px] border border-[#D5D8D2] bg-[#F0F0EB] px-2 py-0.5 text-[11.5px] font-semibold text-[#1D2422]">
                     {formatRoleLabel(member.role)}
                   </span>
                 </div>
@@ -531,34 +560,40 @@ export function OrganisationSettingsPage() {
         </section>
 
         <aside className="space-y-4">
-          <div className="rounded-[10px] border border-[#DFE1DC] bg-white p-5 shadow-sheet space-y-3">
-            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#252D2B]">
-              <ShieldCheck className="h-4 w-4 text-[#789581]" />
+          <div className="overflow-hidden rounded-[10px] border border-[#D5D8D2] bg-white shadow-sheet">
+            <div className="flex items-center gap-2 border-b border-[#2B3531] bg-[#1D2422] px-5 py-3 text-[13px] font-semibold text-[#F4F3EF]">
+              <ShieldCheck className="h-4 w-4 text-[#9AB6A3]" />
               <span>Tenant profile</span>
             </div>
-            <dl className="space-y-2.5 text-[13px]">
-              <div className="border-b border-[#DFE1DC] pb-2">
-                <dt className="text-[11.5px] text-[#777D77]">Name</dt>
-                <dd className="font-medium text-[#252D2B]">
+            <dl className="space-y-2.5 p-5 text-[13px]">
+              <div className="border-b border-[#E3E5DF] pb-2">
+                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#777D77]">
+                  Name
+                </dt>
+                <dd className="mt-0.5 font-semibold text-[#1D2422]">
                   {organisation.name}
                 </dd>
               </div>
-              <div className="border-b border-[#DFE1DC] pb-2">
-                <dt className="text-[11.5px] text-[#777D77]">Tenant code</dt>
-                <dd className="font-mono font-medium text-[#252D2B]">
+              <div className="border-b border-[#E3E5DF] pb-2">
+                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#777D77]">
+                  Tenant code
+                </dt>
+                <dd className="mt-0.5 font-mono font-medium text-[#1D2422]">
                   {organisation.code}
                 </dd>
               </div>
               <div>
-                <dt className="text-[11.5px] text-[#777D77]">Portfolio</dt>
-                <dd className="text-[#5E6560]">{organisation.region}</dd>
+                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#777D77]">
+                  Portfolio
+                </dt>
+                <dd className="mt-0.5 text-[#565D58]">{organisation.region}</dd>
               </div>
             </dl>
           </div>
 
-          <div className="rounded-[10px] border border-[#DFE1DC] bg-[#F9F9F6] p-4 text-[12.5px] leading-relaxed text-[#5E6560]">
-            <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[#252D2B]">
-              <Users className="h-3.5 w-3.5 text-[#789581]" />
+          <div className="rounded-[10px] border border-[#D5D8D2] border-l-[3px] border-l-[#789581] bg-[#ECECE6]/65 p-4 text-[12.5px] leading-relaxed text-[#4F5651]">
+            <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2422]">
+              <Users className="h-3.5 w-3.5 text-[#5E7C68]" />
               <span>Server-side enforcement</span>
             </div>
             Organisation membership and RBAC checks are enforced on the Express API and backed by composite PostgreSQL foreign keys.

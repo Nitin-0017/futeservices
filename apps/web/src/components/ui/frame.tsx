@@ -8,7 +8,7 @@ const Frame = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-[11px] border border-[#DFE1DC] bg-[#F9F9F6]",
+      "rounded-[11px] border border-[#D5D8D2] bg-[#EAEBE5]/75",
       spacing === "xs" && "p-1",
       spacing === "sm" && "p-1.5",
       className,
@@ -25,7 +25,7 @@ const FramePanel = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "overflow-hidden rounded-[8px] border border-[#DFE1DC] bg-white shadow-sheet",
+      "overflow-hidden rounded-[8px] border border-[#D5D8D2] bg-white shadow-sheet",
       className,
     )}
     {...props}

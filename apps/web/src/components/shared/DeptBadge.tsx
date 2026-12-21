@@ -10,7 +10,7 @@ export function DeptBadge({ department, className }: DeptBadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 text-[11.5px] font-medium text-[#5E6560] whitespace-nowrap",
+        "inline-flex items-center rounded-[5px] border border-[#D5D8D2] bg-[#F0F0EB] px-2 py-0.5 text-[11.5px] font-medium text-[#3B4440] whitespace-nowrap",
         className,
       )}
     >
