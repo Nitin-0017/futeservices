@@ -769,7 +769,8 @@ export function ProjectDossierPage() {
             <div className="space-y-4">
               <PhaseNotice
                 label="Pending review"
-                message="Detected changes remain pending reviewer approval and are never automatically approved or released to Marketing or Sales. Interactive Review Desk approval controls arrive in Phase 5."
+                message="Detected changes remain pending reviewer approval and are never automatically approved or released to Marketing or Sales."
+                className="mb-1"
               />
 
               <div className="space-y-3">
@@ -829,12 +830,73 @@ export function ProjectDossierPage() {
               icon={ClipboardCheck}
               title="No review decisions recorded yet"
               description={
-                pendingChanges.length > 0
-                  ? `${pendingChanges.length} detected changes on ${project.name} are still awaiting reviewer action. Formal approve/reject persistence is implemented in Phase 5.`
+                pendingChanges.length > 0 && canSeePendingDetails
+                  ? `${pendingChanges.length} detected changes on ${project.name} are still awaiting reviewer action in the Review Desk.`
                   : "When a reviewer approves or rejects detected changes, every decision and comment will be preserved here."
               }
+              action={
+                user.role === "reviewer" && pendingChanges.length > 0 ? (
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to="/review-desk">Open Review Desk</Link>
+                  </Button>
+                ) : undefined
+              }
             />
-          ) : null}
+          ) : (
+            <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
+                      <th className="px-5 py-3">Change</th>
+                      <th className="px-4 py-3">Decision</th>
+                      <th className="px-4 py-3">Reviewer</th>
+                      <th className="px-4 py-3">Comment</th>
+                      <th className="px-5 py-3 text-right">Decided</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#DFE1DC]">
+                    {projectReviews.map((review) => {
+                      const related = projectChanges.find(
+                        (c) => c.id === review.changeId,
+                      );
+                      return (
+                        <tr key={review.id} className="hover:bg-[#F9F9F6]">
+                          <td className="px-5 py-3.5 align-top">
+                            <p className="font-medium text-[#252D2B]">
+                              {related?.summary ?? "Detected change"}
+                            </p>
+                            {related && (
+                              <p className="mt-0.5 text-[11.5px] font-mono text-[#777D77]">
+                                {related.fromVersionNumber} → {related.toVersionNumber}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                            <StatusBadge status={review.decision} />
+                          </td>
+                          <td className="px-4 py-3.5 align-top">
+                            <p className="font-medium text-[#252D2B]">
+                              {review.reviewerName}
+                            </p>
+                            <p className="font-mono text-[11px] text-[#777D77]">
+                              {review.reviewerEmail}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5 align-top text-[#5E6560] max-w-xs">
+                            {review.comment || "—"}
+                          </td>
+                          <td className="px-5 py-3.5 align-top text-right tabular-nums text-[12px] text-[#777D77] whitespace-nowrap">
+                            {formatDateTime(review.decidedAt)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         {/* ACTIVITY */}

@@ -1,16 +1,20 @@
 import type { NextFunction, Request, Response } from "express";
 import type { DecisionOutcome } from "@prisma/client";
 import {
+  getChangeDetailForRole,
   getDocumentById,
   getOrganisationDetails,
   getProjectById,
   getWorkspaceOverview,
+  listChangesForRole,
   listDocumentVersions,
   listProjectDocuments,
   listProjects,
+  listReviewHistory,
   markAllNotificationsRead,
   markNotificationRead,
   recordChangeDecision,
+  type ListChangesFilters,
 } from "../services/workspace.service.js";
 import { sendSuccess } from "../utils/response.js";
 
@@ -138,6 +142,55 @@ export async function readAllNotifications(
   try {
     const result = await markAllNotificationsRead(req.auth!);
     return sendSuccess(res, result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getChanges(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const filters: ListChangesFilters = {
+      status: req.query.status as ListChangesFilters["status"],
+      projectId: req.query.projectId as string | undefined,
+      department: req.query.department as ListChangesFilters["department"],
+      category: req.query.category as string | undefined,
+      search: req.query.search as string | undefined,
+    };
+    const changes = await listChangesForRole(req.auth!, filters);
+    return sendSuccess(res, { changes });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getChange(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const detail = await getChangeDetailForRole(
+      req.auth!,
+      String(req.params.changeId),
+    );
+    return sendSuccess(res, detail);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getReviewHistory(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const history = await listReviewHistory(req.auth!);
+    return sendSuccess(res, { history });
   } catch (err) {
     next(err);
   }

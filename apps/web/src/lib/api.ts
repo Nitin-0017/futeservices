@@ -1,5 +1,7 @@
 import type {
   AuditLogEntry,
+  ChangeStatus,
+  Department,
   DetectedChange,
   DocumentVersion,
   NotificationItem,
@@ -7,6 +9,8 @@ import type {
   Project,
   ProjectDocument,
   ReviewDecision,
+  ReviewHistoryEntry,
+  ReviewQueueChange,
   User,
 } from "@/types/domain";
 
@@ -129,6 +133,19 @@ export interface CompareVersionResult {
   version: DocumentVersion;
   comparedFromVersionNumber: string;
   changes: DetectedChange[];
+}
+
+export interface DecideChangeResult {
+  change: DetectedChange;
+  decision: ReviewDecision;
+}
+
+export interface ListChangesQuery {
+  status?: ChangeStatus | "all";
+  projectId?: string;
+  department?: Department;
+  category?: string;
+  search?: string;
 }
 
 function uploadWithProgress<T>(
@@ -299,6 +316,41 @@ export const api = {
     return request<CompareVersionResult>(
       `/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/retry-comparison`,
       { method: "POST" },
+    );
+  },
+
+  listChanges(query: ListChangesQuery = {}): Promise<{ changes: ReviewQueueChange[] }> {
+    const params = new URLSearchParams();
+    if (query.status) params.set("status", query.status);
+    if (query.projectId) params.set("projectId", query.projectId);
+    if (query.department) params.set("department", query.department);
+    if (query.category) params.set("category", query.category);
+    if (query.search?.trim()) params.set("search", query.search.trim());
+    const qs = params.toString();
+    return request<{ changes: ReviewQueueChange[] }>(`/changes${qs ? `?${qs}` : ""}`);
+  },
+
+  getChangeDetail(changeId: string): Promise<{
+    change: ReviewQueueChange;
+    decisions: ReviewDecision[];
+  }> {
+    return request(`/changes/${encodeURIComponent(changeId)}`);
+  },
+
+  listReviewHistory(): Promise<{ history: ReviewHistoryEntry[] }> {
+    return request<{ history: ReviewHistoryEntry[] }>("/review-desk/history");
+  },
+
+  decideChange(
+    changeId: string,
+    payload: { decision: "approved" | "rejected"; comment: string },
+  ): Promise<DecideChangeResult> {
+    return request<DecideChangeResult>(
+      `/changes/${encodeURIComponent(changeId)}/decision`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
     );
   },
 

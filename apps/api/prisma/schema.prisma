@@ -80,6 +80,7 @@ enum NotificationType {
   revision_uploaded
   review_required
   change_approved
+  change_rejected
   baseline_published
 }
 

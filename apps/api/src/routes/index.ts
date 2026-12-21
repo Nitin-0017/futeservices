@@ -9,6 +9,7 @@ import { handleSingleFileUpload } from "../middleware/upload.js";
 import { validate } from "../middleware/validate.js";
 import {
   idParamSchema,
+  listChangesQuerySchema,
   loginBodySchema,
   reviewDecisionBodySchema,
 } from "../schemas/api.schemas.js";
@@ -160,7 +161,25 @@ apiRouter.post(
   workspaceController.readAllNotifications,
 );
 
-// Review Decisions (strictly Reviewer-only + CSRF + tenant-scoped)
+// Review Desk & Changes (tenant-scoped; Marketing/Sales strictly approved-only)
+apiRouter.get(
+  "/changes",
+  authenticate,
+  validate({ query: listChangesQuerySchema }),
+  workspaceController.getChanges,
+);
+apiRouter.get(
+  "/changes/:changeId",
+  authenticate,
+  validate({ params: idParamSchema("changeId") }),
+  workspaceController.getChange,
+);
+apiRouter.get(
+  "/review-desk/history",
+  authenticate,
+  requireRole("reviewer", "designer"),
+  workspaceController.getReviewHistory,
+);
 apiRouter.post(
   "/changes/:changeId/decision",
   authenticate,

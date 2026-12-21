@@ -24,8 +24,10 @@ export function ProjectOfficePage() {
     user,
     organisation,
     projects,
+    documents,
     documentVersions,
     detectedChanges,
+    reviewDecisions,
     auditLogs,
   } = useAuth();
 
@@ -113,8 +115,12 @@ export function ProjectOfficePage() {
       />
 
       <PhaseNotice
-        label="Phase 4 live workspace"
-        message="Authenticated against Express + PostgreSQL with tenant isolation, immutable TXT/PDF uploads, and backend-only Groq comparison. Interactive Review Desk approval controls arrive in Phase 5."
+        label="Workspace governance"
+        message={
+          isDepartmentConsumer
+            ? `Showing only Reviewer-approved updates affecting ${user.department}. Pending and rejected changes remain hidden until formally released.`
+            : "Authenticated against Express + PostgreSQL with tenant isolation, immutable TXT/PDF uploads, Groq comparison, and Reviewer approval controls."
+        }
       />
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_340px]">
@@ -133,11 +139,7 @@ export function ProjectOfficePage() {
                   <EmptyState
                     icon={CheckCircle2}
                     title={`No approved ${user.department} changes released yet`}
-                    description={
-                      pendingChanges.length > 0
-                        ? `${pendingChanges.length} proposed changes from ${primaryProject?.name ?? "active projects"} (${primaryProject?.latestVersionNumber ?? "latest revision"}) are still pending reviewer approval. Continue using the issued baseline brief until notified.`
-                        : "Your organisation has no approved specification changes queued for release."
-                    }
+                    description={`Continue using the issued baseline brief for ${primaryProject?.name ?? "your projects"} until a Reviewer approves updates affecting ${user.department}.`}
                     action={
                       primaryProject && (
                         <Button variant="outline" size="sm" asChild>
@@ -150,18 +152,75 @@ export function ProjectOfficePage() {
                     }
                   />
                 ) : (
-                  <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white">
-                    {approvedForDept.map((change) => (
-                      <Link
-                        key={change.id}
-                        to={`/projects/${change.projectId}?tab=changes`}
-                        className="block p-4 transition-colors hover:bg-[#F9F9F6]"
-                      >
-                        <p className="text-[14px] font-medium text-[#252D2B]">
-                          {change.summary}
-                        </p>
-                      </Link>
-                    ))}
+                  <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+                    {approvedForDept.map((change) => {
+                      const project = projects.find(
+                        (p) => p.id === change.projectId,
+                      );
+                      const doc = documents.find(
+                        (d) => d.id === change.documentId,
+                      );
+                      const deptImpact = change.impacts.find(
+                        (imp) => imp.department.toLowerCase() === user.role,
+                      );
+                      const decision = reviewDecisions.find(
+                        (d) =>
+                          d.changeId === change.id && d.decision === "approved",
+                      );
+                      return (
+                        <Link
+                          key={change.id}
+                          to={`/projects/${change.projectId}?tab=changes&change=${change.id}`}
+                          className="block p-5 transition-colors hover:bg-[#F9F9F6] space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-1 min-w-0">
+                              <p className="text-[12px] text-[#777D77]">
+                                <span className="font-medium text-[#252D2B]">
+                                  {project?.name}
+                                </span>
+                                <span className="mx-1.5 text-[#C9CCC6]">·</span>
+                                <span>{doc?.title ?? "Project brief"}</span>
+                                <span className="mx-1.5 text-[#C9CCC6]">·</span>
+                                <span className="font-mono text-[11px]">
+                                  {change.fromVersionNumber} → {change.toVersionNumber}
+                                </span>
+                              </p>
+                              <p className="text-[15px] font-medium text-[#252D2B]">
+                                {change.summary}
+                              </p>
+                            </div>
+                            <StatusBadge status="approved" />
+                          </div>
+                          <p className="text-[13px] tabular-nums text-[#5E6560]">
+                            <span className="line-through text-[#949993]">
+                              {change.previousValue || "Not present"}
+                            </span>
+                            <span className="mx-2 text-[#949993]">→</span>
+                            <span className="font-medium text-[#252D2B]">
+                              {change.newValue || "Removed"}
+                            </span>
+                          </p>
+                          {deptImpact && (
+                            <div className="rounded-[7px] border border-[#DFE1DC] bg-[#F9F9F6] px-3.5 py-2.5 text-[12.5px] space-y-1">
+                              <p className="text-[#5E6560]">
+                                <span className="font-medium text-[#252D2B]">
+                                  Suggested action:
+                                </span>{" "}
+                                {deptImpact.suggestedAction}
+                              </p>
+                              {decision && (
+                                <p className="text-[11.5px] text-[#777D77]">
+                                  Approved by {decision.reviewerName} ·{" "}
+                                  {formatShortDate(decision.decidedAt)}
+                                  {decision.comment ? ` — “${decision.comment}”` : ""}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
               </>

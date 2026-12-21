@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Bell,
   CheckCheck,
-  ClipboardCheck,
   Download,
   FileDiff,
   FileText,
@@ -315,127 +314,6 @@ export function ChangeIntelligencePage() {
                   </span>
                 </div>
               </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function ReviewDeskPage() {
-  const { user, organisation, projects, detectedChanges } = useAuth();
-  if (!user || !organisation) return null;
-
-  const isReviewer = user.role === "reviewer";
-  const isDesigner = user.role === "designer";
-  const pendingChanges = detectedChanges.filter((c) => c.status === "pending");
-
-  if (!isReviewer && !isDesigner) {
-    return (
-      <div className="space-y-6">
-        <PageHeader
-          eyebrow={organisation.name}
-          title="Review Desk"
-          description="Restricted governance workflow for reviewers and design submitters."
-        />
-        <EmptyState
-          icon={Lock}
-          title="Reviewer access required"
-          description={`Your current role (${formatRoleLabel(user.role)}) cannot access pending reviews or approve/reject project changes. Only approved changes appear in your Project Office.`}
-          action={
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/">Return to Project Office</Link>
-            </Button>
-          }
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow={`${organisation.name} · ${isReviewer ? "Decision authority" : "Read-only submission status"}`}
-        title="Review Desk"
-        description={
-          isReviewer
-            ? "Inspect source quotes and departmental impact before approving or rejecting each detected change."
-            : "Track status of changes submitted from your design revisions. Only reviewers can approve or reject."
-        }
-      />
-
-      <PhaseNotice
-        label="Phase 5 approval UI"
-        message={
-          isReviewer
-            ? "The backend approval API enforces reviewer RBAC, comments, audit logs, and notifications. The interactive Review Desk approval controls will be wired in Phase 5."
-            : "Designers have read-only access to the review queue. The backend strictly rejects approval requests from non-reviewer roles."
-        }
-      />
-
-      {pendingChanges.length === 0 ? (
-        <EmptyState
-          icon={ClipboardCheck}
-          title="All changes reviewed"
-          description={`No pending change decisions remain in ${organisation.name}.`}
-        />
-      ) : (
-        <div className="space-y-3">
-          {pendingChanges.map((change) => {
-            const project = projects.find((p) => p.id === change.projectId);
-            return (
-              <div
-                key={change.id}
-                className="flex flex-col gap-4 rounded-[10px] border border-[#DFE1DC] bg-white p-5 shadow-sheet sm:flex-row sm:items-start sm:justify-between"
-              >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#777D77]">
-                    <span className="font-medium text-[#252D2B]">
-                      {project?.name}
-                    </span>
-                    <span className="text-[#C9CCC6]">·</span>
-                    <span className="font-mono text-[11px]">
-                      {change.originalEvidence.sectionRef}
-                    </span>
-                    <span className="text-[#C9CCC6]">·</span>
-                    <span className="font-mono text-[11px]">
-                      {change.fromVersionNumber} → {change.toVersionNumber}
-                    </span>
-                  </div>
-                  <h3 className="text-[15px] font-semibold text-[#252D2B]">
-                    {change.summary}
-                  </h3>
-                  <p className="text-[13px] tabular-nums text-[#5E6560]">
-                    <span className="line-through text-[#949993]">
-                      {change.previousValue}
-                    </span>
-                    <span className="mx-2 text-[#949993]">→</span>
-                    <span className="font-medium text-[#252D2B]">
-                      {change.newValue}
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {change.impacts.map((imp) => (
-                      <DeptBadge
-                        key={imp.department}
-                        department={imp.department}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2.5 sm:flex-col sm:items-end">
-                  <StatusBadge status={change.status} />
-                  <Button variant="outline" size="sm" asChild>
-                    <Link
-                      to={`/projects/${change.projectId}?tab=changes&change=${change.id}`}
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                      <span>Inspect evidence</span>
-                    </Link>
-                  </Button>
-                </div>
-              </div>
             );
           })}
         </div>

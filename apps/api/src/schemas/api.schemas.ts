@@ -15,13 +15,38 @@ export const idParamSchema = (key: string) =>
       .regex(/^[a-zA-Z0-9_-]+$/, `${key} contains invalid characters.`),
   });
 
-export const reviewDecisionBodySchema = z.object({
-  decision: z.enum(["approved", "rejected"]),
-  comment: z
+export const reviewDecisionBodySchema = z
+  .object({
+    decision: z.enum(["approved", "rejected"]),
+    comment: z
+      .string()
+      .trim()
+      .max(2000, "Review comment must not exceed 2000 characters.")
+      .optional()
+      .default(""),
+  })
+  .superRefine((data, ctx) => {
+    if (data.decision === "rejected" && data.comment.trim().length < 3) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["comment"],
+        message:
+          "Please provide a meaningful rejection reason (at least 3 characters).",
+      });
+    }
+  });
+
+export const listChangesQuerySchema = z.object({
+  status: z.enum(["pending", "approved", "rejected", "unchanged", "all"]).optional(),
+  projectId: z
     .string()
     .trim()
-    .min(1, "A review comment is required.")
-    .max(2000, "Review comment must not exceed 2000 characters."),
+    .max(128)
+    .regex(/^[a-zA-Z0-9_-]+$/)
+    .optional(),
+  department: z.enum(["Design", "Marketing", "Sales", "Commercial"]).optional(),
+  category: z.string().trim().max(100).optional(),
+  search: z.string().trim().max(160).optional(),
 });
 
 export const createDocumentFieldsSchema = z.object({

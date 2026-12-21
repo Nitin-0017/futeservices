@@ -7,12 +7,12 @@ import { LoginPage } from "@/pages/LoginPage";
 import { ProjectDossierPage } from "@/pages/ProjectDossierPage";
 import { ProjectOfficePage } from "@/pages/ProjectOfficePage";
 import { ProjectsListPage } from "@/pages/ProjectsListPage";
+import { ReviewDeskPage } from "@/pages/ReviewDeskPage";
 import {
   ChangeIntelligencePage,
   DocumentsPage,
   NotificationsPage,
   OrganisationSettingsPage,
-  ReviewDeskPage,
 } from "@/pages/SecondaryPages";
 
 const DevAccessPage = import.meta.env.DEV

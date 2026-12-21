@@ -154,7 +154,7 @@ export interface NotificationItem {
   projectId: string;
   title: string;
   body: string;
-  type: "revision_uploaded" | "review_required" | "change_approved" | "baseline_published";
+  type: "revision_uploaded" | "review_required" | "change_approved" | "change_rejected" | "baseline_published";
   read: boolean;
   createdAt: string;
   href: string;
@@ -169,4 +169,22 @@ export interface AuditLogEntry {
   action: string;
   detail: string;
   timestamp: string;
+}
+
+export interface ReviewQueueChange extends DetectedChange {
+  projectName: string;
+  projectCode: string;
+  documentTitle: string;
+  latestDecision: ReviewDecision | null;
+}
+
+export interface ReviewHistoryEntry extends ReviewDecision {
+  previousStatus: "pending";
+  projectName: string;
+  projectCode: string;
+  documentTitle: string;
+  changeAttribute: string;
+  changeSummary: string;
+  fromVersionNumber: string;
+  toVersionNumber: string;
 }

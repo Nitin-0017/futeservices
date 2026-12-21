@@ -1,4 +1,4 @@
-import type { DecisionOutcome, Role } from "@prisma/client";
+import type { ChangeStatus, DecisionOutcome, Department, Prisma, Role } from "@prisma/client";
 import { prisma } from "../config/prisma.js";
 import type { AuthenticatedContext } from "../types/express.js";
 import { ConflictError, NotFoundError } from "../utils/errors.js";
@@ -18,19 +18,47 @@ import {
  * Filter detected changes according to role permissions.
  * Marketing and Sales must ONLY see approved changes relevant to their department.
  */
-function buildChangeScopeForRole(organisationId: string, role: Role) {
+function buildChangeScopeForRole(
+  organisationId: string,
+  role: Role,
+): Prisma.DetectedChangeWhereInput {
   if (role === "marketing") {
     return {
       organisationId,
-      status: "approved" as const,
-      impacts: { some: { department: "Marketing" as const } },
+      status: "approved",
+      impacts: { some: { department: "Marketing" } },
     };
   }
   if (role === "sales") {
     return {
       organisationId,
-      status: "approved" as const,
-      impacts: { some: { department: "Sales" as const } },
+      status: "approved",
+      impacts: { some: { department: "Sales" } },
+    };
+  }
+  return { organisationId };
+}
+
+/**
+ * Filter review decisions according to role permissions so Marketing and Sales
+ * can never see rejected decisions or rejection comments.
+ */
+function buildDecisionScopeForRole(
+  organisationId: string,
+  role: Role,
+): Prisma.ReviewDecisionWhereInput {
+  if (role === "marketing") {
+    return {
+      organisationId,
+      decision: "approved",
+      change: { impacts: { some: { department: "Marketing" } } },
+    };
+  }
+  if (role === "sales") {
+    return {
+      organisationId,
+      decision: "approved",
+      change: { impacts: { some: { department: "Sales" } } },
     };
   }
   return { organisationId };
@@ -167,8 +195,172 @@ export async function listDocumentVersions(
   return versions.map(mapDocumentVersion);
 }
 
+export interface ListChangesFilters {
+  status?: ChangeStatus | "all";
+  projectId?: string;
+  department?: Department;
+  category?: string;
+  search?: string;
+}
+
+export async function listChangesForRole(
+  ctx: AuthenticatedContext,
+  filters: ListChangesFilters,
+) {
+  const baseScope = buildChangeScopeForRole(ctx.organisationId, ctx.role);
+  const andConditions: Prisma.DetectedChangeWhereInput[] = [baseScope];
+
+  // For Marketing/Sales, baseScope already locks status="approved" and department
+  if (
+    (ctx.role === "designer" || ctx.role === "reviewer") &&
+    filters.status &&
+    filters.status !== "all"
+  ) {
+    andConditions.push({ status: filters.status });
+  }
+
+  if (filters.projectId) {
+    andConditions.push({ projectId: filters.projectId });
+  }
+
+  if (filters.department) {
+    andConditions.push({
+      impacts: { some: { department: filters.department } },
+    });
+  }
+
+  if (filters.category) {
+    andConditions.push({
+      category: { equals: filters.category, mode: "insensitive" },
+    });
+  }
+
+  if (filters.search) {
+    const q = filters.search.trim();
+    if (q) {
+      andConditions.push({
+        OR: [
+          { summary: { contains: q, mode: "insensitive" } },
+          { attribute: { contains: q, mode: "insensitive" } },
+          { category: { contains: q, mode: "insensitive" } },
+          { project: { name: { contains: q, mode: "insensitive" } } },
+          { document: { title: { contains: q, mode: "insensitive" } } },
+        ],
+      });
+    }
+  }
+
+  const changes = await prisma.detectedChange.findMany({
+    where: { AND: andConditions },
+    include: {
+      impacts: true,
+      project: { select: { name: true, code: true } },
+      document: { select: { title: true } },
+      reviewDecisions: {
+        orderBy: { decidedAt: "desc" },
+        take: 1,
+      },
+    },
+    orderBy: [{ detectedAt: "desc" }, { id: "asc" }],
+  });
+
+  return changes.map((c) => ({
+    ...mapDetectedChange(c),
+    projectName: c.project.name,
+    projectCode: c.project.code,
+    documentTitle: c.document.title,
+    latestDecision:
+      c.reviewDecisions[0] &&
+      ((ctx.role !== "marketing" && ctx.role !== "sales") ||
+        c.reviewDecisions[0].decision === "approved")
+        ? mapReviewDecision(c.reviewDecisions[0])
+        : null,
+  }));
+}
+
+export async function getChangeDetailForRole(
+  ctx: AuthenticatedContext,
+  changeId: string,
+) {
+  const baseScope = buildChangeScopeForRole(ctx.organisationId, ctx.role);
+
+  const change = await prisma.detectedChange.findFirst({
+    where: {
+      AND: [baseScope, { id: changeId }],
+    },
+    include: {
+      impacts: true,
+      project: { select: { name: true, code: true } },
+      document: { select: { title: true } },
+      reviewDecisions: {
+        orderBy: { decidedAt: "desc" },
+      },
+    },
+  });
+
+  if (!change) {
+    throw new NotFoundError("Detected change not found.");
+  }
+
+  const decisions =
+    ctx.role === "marketing" || ctx.role === "sales"
+      ? change.reviewDecisions.filter((d) => d.decision === "approved")
+      : change.reviewDecisions;
+
+  return {
+    change: {
+      ...mapDetectedChange(change),
+      projectName: change.project.name,
+      projectCode: change.project.code,
+      documentTitle: change.document.title,
+    },
+    decisions: decisions.map(mapReviewDecision),
+  };
+}
+
+export async function listReviewHistory(ctx: AuthenticatedContext) {
+  const decisions = await prisma.reviewDecision.findMany({
+    where: { organisationId: ctx.organisationId },
+    include: {
+      project: { select: { name: true, code: true } },
+      change: {
+        select: {
+          attribute: true,
+          summary: true,
+          fromVersionNumber: true,
+          toVersionNumber: true,
+          document: { select: { title: true } },
+        },
+      },
+    },
+    orderBy: { decidedAt: "desc" },
+  });
+
+  return decisions.map((d) => ({
+    ...mapReviewDecision(d),
+    previousStatus: "pending" as const,
+    projectName: d.project.name,
+    projectCode: d.project.code,
+    documentTitle: d.change.document.title,
+    changeAttribute: d.change.attribute,
+    changeSummary: d.change.summary,
+    fromVersionNumber: d.change.fromVersionNumber,
+    toVersionNumber: d.change.toVersionNumber,
+  }));
+}
+
 export async function getWorkspaceOverview(ctx: AuthenticatedContext) {
   const changeWhere = buildChangeScopeForRole(ctx.organisationId, ctx.role);
+  const decisionWhere = buildDecisionScopeForRole(ctx.organisationId, ctx.role);
+
+  // Filter audit logs for Marketing/Sales so rejected/pending details never leak
+  const auditWhere: Prisma.AuditLogWhereInput =
+    ctx.role === "marketing" || ctx.role === "sales"
+      ? {
+          organisationId: ctx.organisationId,
+          action: { not: { startsWith: "Rejected" } },
+        }
+      : { organisationId: ctx.organisationId };
 
   const [
     organisation,
@@ -216,7 +408,7 @@ export async function getWorkspaceOverview(ctx: AuthenticatedContext) {
       orderBy: { detectedAt: "desc" },
     }),
     prisma.reviewDecision.findMany({
-      where: { organisationId: ctx.organisationId },
+      where: decisionWhere,
       orderBy: { decidedAt: "desc" },
     }),
     prisma.notification.findMany({
@@ -227,7 +419,7 @@ export async function getWorkspaceOverview(ctx: AuthenticatedContext) {
       orderBy: { createdAt: "desc" },
     }),
     prisma.auditLog.findMany({
-      where: { organisationId: ctx.organisationId },
+      where: auditWhere,
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
@@ -290,9 +482,9 @@ export async function markAllNotificationsRead(ctx: AuthenticatedContext) {
 }
 
 /**
- * Reviewer-only endpoint (RBAC enforced at route middleware level as well).
- * Records a decision inside a single transaction with tenant-scoped lookup,
- * creates an audit log entry, and dispatches role notifications on approval.
+ * Reviewer-only decision endpoint (RBAC enforced at route middleware level too).
+ * Uses an atomic conditional update inside a single PostgreSQL transaction so
+ * concurrent/duplicate decisions can never both succeed.
  */
 export async function recordChangeDecision(
   ctx: AuthenticatedContext,
@@ -300,6 +492,8 @@ export async function recordChangeDecision(
   decision: DecisionOutcome,
   comment: string,
 ) {
+  const trimmedComment = comment.trim();
+
   return prisma.$transaction(async (tx) => {
     const change = await tx.detectedChange.findFirst({
       where: {
@@ -313,15 +507,24 @@ export async function recordChangeDecision(
       throw new NotFoundError("Detected change not found.");
     }
 
-    if (change.status !== "pending") {
+    // Atomic state transition prevents duplicate or conflicting concurrent decisions
+    const transition = await tx.detectedChange.updateMany({
+      where: {
+        id: change.id,
+        organisationId: ctx.organisationId,
+        status: "pending",
+      },
+      data: { status: decision },
+    });
+
+    if (transition.count === 0) {
       throw new ConflictError(
         "Only pending changes can receive a review decision.",
       );
     }
 
-    const updatedChange = await tx.detectedChange.update({
+    const updatedChange = await tx.detectedChange.findUniqueOrThrow({
       where: { id: change.id },
-      data: { status: decision },
       include: { impacts: true },
     });
 
@@ -334,7 +537,7 @@ export async function recordChangeDecision(
         reviewerName: ctx.name,
         reviewerEmail: ctx.email,
         decision,
-        comment,
+        comment: trimmedComment,
       },
     });
 
@@ -348,11 +551,14 @@ export async function recordChangeDecision(
         action: `${decision === "approved" ? "Approved" : "Rejected"} change: ${change.attribute}`,
         resourceType: "DetectedChange",
         resourceId: change.id,
-        detail: `${change.summary} — Reviewer comment: ${comment}`,
+        detail: trimmedComment
+          ? `${change.summary} — Reviewer comment: ${trimmedComment}`
+          : change.summary,
       },
     });
 
     if (decision === "approved") {
+      // Notify Designer plus ONLY the departments actually impacted by this change
       const targetRoles = new Set<Role>(["designer"]);
       for (const imp of change.impacts) {
         if (imp.department === "Marketing") targetRoles.add("marketing");
@@ -365,9 +571,22 @@ export async function recordChangeDecision(
           projectId: change.projectId,
           targetRoles: Array.from(targetRoles),
           title: `Approved change on ${change.project.name}: ${change.attribute}`,
-          body: `${change.summary} (${change.previousValue} → ${change.newValue}). Approved by ${ctx.name}.`,
+          body: `${change.summary} (${change.previousValue || "None"} → ${change.newValue || "Removed"}). Approved by ${ctx.name}.${trimmedComment ? ` Note: ${trimmedComment}` : ""}`,
           type: "change_approved",
           href: `/projects/${change.projectId}?tab=changes&change=${change.id}`,
+        },
+      });
+    } else {
+      // Rejected changes notify Designer ONLY — never Marketing or Sales
+      await tx.notification.create({
+        data: {
+          organisationId: ctx.organisationId,
+          projectId: change.projectId,
+          targetRoles: ["designer"],
+          title: `Rejected change on ${change.project.name}: ${change.attribute}`,
+          body: `${change.summary} was rejected by ${ctx.name}. Reason: ${trimmedComment}`,
+          type: "change_rejected",
+          href: `/review-desk?status=rejected&change=${change.id}`,
         },
       });
     }

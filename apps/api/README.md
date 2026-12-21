@@ -26,4 +26,11 @@ Express 5 + TypeScript + PostgreSQL + Prisma 6 backend for Project Change Desk.
 - All AI responses use JSON object mode (`response_format: { type: "json_object" }`) validated with Zod (`src/ai/comparison.schema.ts`) and deduplicated before persistence.
 - Automated tests mock the Groq provider so `npm test` consumes zero API credits.
 
+## Review Desk & Approval Endpoints
+
+- `GET /api/changes` — Filterable change queue (`status`, `projectId`, `department`, `category`, `search`); Marketing/Sales strictly approved-only.
+- `GET /api/changes/:changeId` — Single change detail and decisions (404 for cross-tenant or hidden pending/rejected items).
+- `GET /api/review-desk/history` — Decision history ledger (`reviewer` / `designer` only; `403` for Marketing/Sales).
+- `POST /api/changes/:changeId/decision` — `reviewer`-only + CSRF; optional comment on approve, required reason (≥ 3 chars) on reject; atomic conditional update prevents duplicates/conflicts.
+
 See the root [README.md](../../README.md) for setup, environment variables, endpoint summary, live Groq test steps, authentication strategy, and tenant isolation architecture.

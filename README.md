@@ -2,7 +2,7 @@
 
 AI-powered document change intelligence and approval platform for real-estate development companies.
 
-> **Current milestone:** Phase 4 complete — Backend-only Groq (`groq-sdk`) document comparison with JSON mode + Zod validation, prompt-injection-resistant prompts, verbatim evidence grounding, direct vs inferred department impacts, numeric confidence & uncertainty tracking, failure recovery/retry, duplicate prevention, frontend comparison UI, and mocked automated test suite.
+> **Current milestone:** Phase 5 complete — Functional Review Desk with queue filtering & search, side-by-side Old vs New evidence inspection, transactional Approve (optional comment) and Reject (required reason) confirmation dialogs, atomic duplicate-decision prevention, role-scoped notifications (including rejection alerts to Design only), Review History ledger, strict Marketing/Sales approved-only visibility, and comprehensive automated tests.
 
 ## Architecture Overview
 
@@ -129,7 +129,10 @@ npm run test:api        # Runs Vitest + Supertest suite against TEST_DATABASE_UR
 | `GET /api/documents/:documentId/versions/:versionId/changes` | Authenticated | Returns detected changes & impacts (Marketing/Sales see approved items only) |
 | `PATCH /api/notifications/:notificationId/read` | Authenticated + CSRF | Marks role-scoped notification as read |
 | `POST /api/notifications/read-all` | Authenticated + CSRF | Marks all caller role notifications as read |
-| `POST /api/changes/:changeId/decision` | **Reviewer only** + CSRF | Records approval/rejection in a transaction with audit log & notifications |
+| `GET /api/changes` | Authenticated | Lists changes with optional `status`, `projectId`, `department`, `category`, `search` filters (Marketing/Sales locked to approved department impacts) |
+| `GET /api/changes/:changeId` | Authenticated | Fetches change detail & decisions (404 for cross-tenant or hidden pending/rejected changes) |
+| `GET /api/review-desk/history` | **Reviewer / Designer** | Returns permanent review decision history for the caller's organisation (403 for Marketing/Sales) |
+| `POST /api/changes/:changeId/decision` | **Reviewer only** + CSRF | Atomically approves (optional comment) or rejects (required reason ≥3 chars) a pending change inside a transaction with audit log & notifications |
 
 ## Authentication, Tenant Isolation & RBAC Strategy
 
@@ -204,11 +207,26 @@ Automated tests (`npm run test:api`) mock Groq so zero API credits are consumed.
 6. Click **Compare with previous**. Verify the comparison completes, transitions to **Compared**, and lists grounded changes under **Change Timeline** as **Pending review**.
 7. Verify an Alpha Marketing account does **not** see those pending detections.
 
-## Known Limitations (Queued for Phases 5–6)
+## Review Desk & Approval Workflow (Phase 5)
 
-- **Interactive Review Desk UI (Phase 5):** The backend decision API (`POST /api/changes/:changeId/decision`) works and is tested, but interactive approve/reject buttons and comment forms in the frontend Review Desk UI will be wired in Phase 5.
-- **Cloud storage & OCR (Future):** Scanned image-only PDFs without embedded text are rejected rather than OCR-processed; local filesystem storage is used for development.
-- **Deployment & rate limiting (Phase 6):** Production hosting config and login/AI endpoint rate limiting remain to be added.
+- **Approval / Rejection Lifecycle:**
+  - `pending` → `approved` (optional reviewer comment) or `rejected` (required reason ≥ 3 characters).
+  - Enforced atomically via conditional `updateMany` inside a PostgreSQL `$transaction` so concurrent or duplicate/conflicting decisions return `409 Conflict`.
+  - Every decision creates a permanent `ReviewDecision` record and `AuditLog` entry (decisions and rejected changes are never deleted).
+- **Notifications (in-app only):**
+  - Comparison completed with pending changes → notifies `reviewer`.
+  - Change **approved** → notifies `designer` plus **only** impacted `marketing` / `sales` roles.
+  - Change **rejected** → notifies `designer` **only** (never `marketing` or `sales`).
+- **Department Visibility Rules (enforced server-side):**
+  - `Designer` & `Reviewer`: view org projects, documents, versions, pending/approved/rejected changes, and Review History.
+  - `Marketing`: views **only** `approved` changes affecting `Marketing` across `/api/changes`, `/api/changes/:changeId`, `/api/workspace/overview`, and notifications; blocked from `/api/review-desk/history` (`403`) and `POST .../decision` (`403`).
+  - `Sales`: views **only** `approved` changes affecting `Sales`; blocked from pending/rejected changes and review history.
+- **Database migration:** Added `change_rejected` value to the `NotificationType` enum (`20261221081507_add_change_rejected_notification`), applied to both `project_change_desk` and `project_change_desk_test`.
+
+## Known Limitations (Queued for Phase 6)
+
+- **Production deployment & rate limiting (Phase 6):** Production hosting configuration, TLS cookie rollout, and login/AI rate limiting remain to be added.
+- **OCR & cloud storage:** Scanned image-only PDFs without embedded text are rejected rather than OCR-processed; local filesystem storage is used for development.
 
 ## Phased Roadmap
 
@@ -217,5 +235,5 @@ Automated tests (`npm run test:api`) mock Groq so zero API credits are consumed.
 - [x] **Phase 2** — Express API, PostgreSQL + Prisma schema & migrations, idempotent seed, HTTP-only JWT auth + CSRF, server-side tenant isolation, RBAC & automated tests
 - [x] **Phase 3** — TXT & text-based PDF uploads, signature/text validation, SHA-256 checksums, immutable local storage abstraction, concurrent-safe versioning & download UI
 - [x] **Phase 4** — Backend-only Groq (`groq-sdk`) comparison engine, JSON mode + Zod validation, direct vs inferred impacts, failure/retry recovery, duplicate prevention & frontend comparison UI
-- [ ] **Phase 5** — Interactive Review Desk approval/rejection UI and department feed polish
+- [x] **Phase 5** — Functional Review Desk queue & filters, side-by-side comparison, approve/reject dialogs, atomic transactions, rejection notifications, Review History ledger & strict department visibility
 - [ ] **Phase 6** — Production config, rate limiting, deployment & demo guide
