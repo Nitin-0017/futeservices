@@ -132,7 +132,7 @@ export const env = {
   ...raw,
   isProduction,
   isTest: raw.NODE_ENV === "test",
-  host: raw.HOST || (isProduction ? "0.0.0.0" : "127.0.0.1"),
+  host: "0.0.0.0",
   trustProxy: parseTrustProxy(raw.TRUST_PROXY, isProduction),
   cookieSecure,
   cookieMaxAgeMs: parseDurationMs(raw.JWT_EXPIRES_IN, 60 * 60 * 1000),
