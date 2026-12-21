@@ -5,11 +5,13 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
+  Download,
   FileDiff,
   FileText,
   History,
   Lock,
   ShieldAlert,
+  Upload,
 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { DeptBadge } from "@/components/shared/DeptBadge";
@@ -18,6 +20,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { PhaseNotice } from "@/components/shared/PhaseNotice";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { UploadDocumentDialog } from "@/components/shared/UploadDocumentDialog";
 import { Button } from "@/components/ui/button";
 import {
   Tabs,
@@ -26,8 +29,9 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
+import { api } from "@/lib/api";
 import { formatDateTime, formatFileSize, formatShortDate } from "@/lib/utils";
-import type { DetectedChange } from "@/types/domain";
+import type { DetectedChange, ProjectDocument } from "@/types/domain";
 
 const VALID_TABS = [
   "overview",
@@ -52,6 +56,7 @@ export function ProjectDossierPage() {
     detectedChanges,
     reviewDecisions,
     auditLogs,
+    refreshWorkspace,
   } = useAuth();
 
   const rawTab = searchParams.get("tab") as DossierTab | null;
@@ -61,6 +66,9 @@ export function ProjectDossierPage() {
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(
     null,
   );
+  const [uploadNewOpen, setUploadNewOpen] = useState(false);
+  const [revisionTargetDoc, setRevisionTargetDoc] =
+    useState<ProjectDocument | null>(null);
   const [expandedChangeIds, setExpandedChangeIds] = useState<string[]>(() => {
     const initial = searchParams.get("change");
     return initial ? [initial] : ["chg-cedar-facade"];
@@ -369,63 +377,145 @@ export function ProjectDossierPage() {
             title="Project documents"
             count={projectDocs.length}
             description="Original baselines remain permanently accessible and are never overwritten by revised uploads."
+            action={
+              user.role === "designer" ? (
+                <Button size="sm" onClick={() => setUploadNewOpen(true)}>
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Upload document</span>
+                </Button>
+              ) : undefined
+            }
           />
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr]">
-            {/* Version Selector List */}
-            <div className="space-y-2">
-              {projectVersions.map((ver) => {
-                const isSelected = activeVersion?.id === ver.id;
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[330px_1fr]">
+            {/* Grouped Document & Version Selector List */}
+            <div className="space-y-4">
+              {projectDocs.map((doc) => {
+                const docVersions = projectVersions.filter(
+                  (v) => v.documentId === doc.id,
+                );
                 return (
-                  <button
-                    key={ver.id}
-                    type="button"
-                    onClick={() => setSelectedVersionId(ver.id)}
-                    className={`w-full rounded-[9px] border p-3.5 text-left transition-colors cursor-pointer ${
-                      isSelected
-                        ? "border-[#252D2B] bg-white shadow-sheet"
-                        : "border-[#DFE1DC] bg-[#F9F9F6] hover:border-[#C9CCC6] hover:bg-white"
-                    }`}
+                  <div
+                    key={doc.id}
+                    className="rounded-[10px] border border-[#DFE1DC] bg-white p-3.5 shadow-sheet space-y-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[12px] font-semibold text-[#252D2B]">
-                        {ver.versionNumber}
-                      </span>
-                      <span className="text-[11px] uppercase tracking-[0.05em] text-[#777D77]">
-                        {ver.status === "baseline" ? "Baseline" : "Revised"}
-                      </span>
+                    <div className="flex items-start justify-between gap-2 border-b border-[#DFE1DC] pb-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-semibold text-[#252D2B]">
+                          {doc.title}
+                        </p>
+                        <p className="text-[11px] text-[#777D77]">
+                          {doc.category} · {docVersions.length}{" "}
+                          {docVersions.length === 1 ? "version" : "versions"}
+                        </p>
+                      </div>
+                      {user.role === "designer" && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRevisionTargetDoc(doc)}
+                          className="h-7 px-2 text-[11.5px] shrink-0"
+                        >
+                          <Upload className="h-3 w-3" />
+                          <span>New version</span>
+                        </Button>
+                      )}
                     </div>
-                    <p className="mt-1 truncate text-[13px] font-medium text-[#252D2B]">
-                      {ver.fileName}
-                    </p>
-                    <p className="mt-1 text-[11.5px] tabular-nums text-[#777D77]">
-                      {formatShortDate(ver.uploadedAt)} · {formatFileSize(ver.fileSizeBytes)}
-                    </p>
-                  </button>
+
+                    <div className="space-y-1.5">
+                      {docVersions.map((ver) => {
+                        const isSelected = activeVersion?.id === ver.id;
+                        return (
+                          <button
+                            key={ver.id}
+                            type="button"
+                            onClick={() => setSelectedVersionId(ver.id)}
+                            className={`w-full rounded-[7px] border p-2.5 text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? "border-[#252D2B] bg-[#F9F9F6]"
+                                : "border-[#DFE1DC] bg-white hover:border-[#C9CCC6] hover:bg-[#F9F9F6]"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11.5px] font-semibold text-[#252D2B]">
+                                {ver.versionNumber}
+                              </span>
+                              <span className="text-[10.5px] uppercase tracking-[0.05em] text-[#777D77]">
+                                {ver.fileType.toUpperCase()} ·{" "}
+                                {ver.status === "baseline"
+                                  ? "Baseline"
+                                  : "Revision"}
+                              </span>
+                            </div>
+                            <p className="mt-1 truncate text-[12.5px] font-medium text-[#252D2B]">
+                              {ver.fileName}
+                            </p>
+                            <p className="mt-0.5 text-[11px] tabular-nums text-[#777D77]">
+                              {ver.uploadedByName} · {formatShortDate(ver.uploadedAt)}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
+
+              {projectDocs.length === 0 && (
+                <EmptyState
+                  icon={FileText}
+                  title="No documents uploaded yet"
+                  description="Upload a UTF-8 TXT or text-based PDF brief to establish Version 1."
+                />
+              )}
             </div>
 
             {/* Editorial Document Sheet Preview */}
             {activeVersion ? (
               <article className="rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DFE1DC] px-6 py-4">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DFE1DC] px-6 py-4">
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-[#789581]" />
-                      <h3 className="text-[14.5px] font-semibold text-[#252D2B]">
+                      <FileText className="h-4 w-4 shrink-0 text-[#789581]" />
+                      <h3 className="truncate text-[14.5px] font-semibold text-[#252D2B]">
                         {activeVersion.fileName}
                       </h3>
                     </div>
                     <p className="mt-0.5 text-[12.5px] text-[#777D77]">
-                      Uploaded by {activeVersion.uploadedByName} on{" "}
+                      {activeVersion.versionNumber} · Uploaded by{" "}
+                      {activeVersion.uploadedByName} on{" "}
                       {formatDateTime(activeVersion.uploadedAt)}
                     </p>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[#949993]">
+                      <span>{activeVersion.fileType.toUpperCase()}</span>
+                      <span>{formatFileSize(activeVersion.fileSizeBytes)}</span>
+                      {activeVersion.checksumSha256 && (
+                        <span title={`SHA-256: ${activeVersion.checksumSha256}`}>
+                          SHA-256: {activeVersion.checksumSha256.slice(0, 12)}…
+                        </span>
+                      )}
+                    </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#DFE1DC] bg-[#F9F9F6] px-2.5 py-1 text-[12px] font-medium text-[#5E6560]">
-                    <Lock className="h-3 w-3" />
-                    <span>Read-only snapshot</span>
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#DFE1DC] bg-[#F9F9F6] px-2.5 py-1 text-[12px] font-medium text-[#5E6560]">
+                      <Lock className="h-3 w-3" />
+                      <span>Immutable</span>
+                    </span>
+                    {activeVersion.hasStoredFile && (
+                      <Button variant="outline" size="sm" asChild>
+                        <a
+                          href={api.getVersionDownloadUrl(
+                            activeVersion.documentId,
+                            activeVersion.id,
+                          )}
+                          download
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download</span>
+                        </a>
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="px-6 py-5 space-y-5">
@@ -462,7 +552,7 @@ export function ProjectDossierPage() {
                     <th className="px-5 py-3">File</th>
                     <th className="px-5 py-3">Change note</th>
                     <th className="px-5 py-3">Uploaded by</th>
-                    <th className="px-5 py-3 text-right">Date</th>
+                    <th className="px-5 py-3 text-right">Date & actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#DFE1DC]">
@@ -495,8 +585,23 @@ export function ProjectDossierPage() {
                       <td className="px-5 py-3.5 align-top text-[13px] text-[#252D2B] whitespace-nowrap">
                         {ver.uploadedByName}
                       </td>
-                      <td className="px-5 py-3.5 align-top text-right tabular-nums text-[12.5px] text-[#777D77] whitespace-nowrap">
-                        {formatShortDate(ver.uploadedAt)}
+                      <td className="px-5 py-3.5 align-top text-right whitespace-nowrap">
+                        <p className="tabular-nums text-[12.5px] text-[#777D77]">
+                          {formatDateTime(ver.uploadedAt)}
+                        </p>
+                        {ver.hasStoredFile && (
+                          <a
+                            href={api.getVersionDownloadUrl(
+                              ver.documentId,
+                              ver.id,
+                            )}
+                            download
+                            className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#385141] hover:underline"
+                          >
+                            <Download className="h-3 w-3" />
+                            <span>Download</span>
+                          </a>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -638,6 +743,34 @@ export function ProjectDossierPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {user.role === "designer" && (
+        <>
+          <UploadDocumentDialog
+            open={uploadNewOpen}
+            onOpenChange={setUploadNewOpen}
+            mode="new_document"
+            projects={[project]}
+            defaultProjectId={project.id}
+            onUploaded={async (result) => {
+              setSelectedVersionId(result.version.id);
+              await refreshWorkspace();
+            }}
+          />
+          <UploadDocumentDialog
+            open={Boolean(revisionTargetDoc)}
+            onOpenChange={(next) => {
+              if (!next) setRevisionTargetDoc(null);
+            }}
+            mode="new_version"
+            targetDocument={revisionTargetDoc ?? undefined}
+            onUploaded={async (result) => {
+              setSelectedVersionId(result.version.id);
+              await refreshWorkspace();
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

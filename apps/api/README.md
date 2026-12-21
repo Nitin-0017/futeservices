@@ -14,4 +14,10 @@ Express 5 + TypeScript + PostgreSQL + Prisma 6 backend for Project Change Desk.
 - `npm run db:seed` — Run idempotent development seed (refuses `NODE_ENV=production`)
 - `npm run test` — Run Vitest + Supertest suite against `TEST_DATABASE_URL`
 
+## Document Storage & Uploads
+
+- Local development files are stored outside `apps/web` under `LOCAL_UPLOAD_DIR` (default `apps/api/storage/uploads`, gitignored).
+- Supports UTF-8 `.txt` and text-based `.pdf` (extracted via `unpdf`), up to `MAX_UPLOAD_SIZE_MB` (default `10` MB).
+- Original files are written immutably with exclusive creation (`wx`, mode `0600`) and SHA-256 checksums.
+
 See the root [README.md](../../README.md) for setup, environment variables, endpoint summary, authentication strategy, and tenant isolation architecture.

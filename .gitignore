@@ -23,7 +23,8 @@ yarn-error.log*
 
 # Uploads / local storage (Phase 3+)
 apps/api/storage/
-uploads/
+/storage/
+/uploads/
 
 # Build & coverage
 coverage/

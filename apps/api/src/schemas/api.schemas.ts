@@ -23,3 +23,27 @@ export const reviewDecisionBodySchema = z.object({
     .min(1, "A review comment is required.")
     .max(2000, "Review comment must not exceed 2000 characters."),
 });
+
+export const createDocumentFieldsSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(2, "Document name must be at least 2 characters.")
+    .max(160, "Document name must not exceed 160 characters."),
+  category: z
+    .enum(["PROJECT_BRIEF", "DESIGN_ADDENDUM", "LAUNCH_SPECIFICATION"])
+    .default("PROJECT_BRIEF"),
+  note: z
+    .string()
+    .trim()
+    .max(1000, "Version note must not exceed 1000 characters.")
+    .optional(),
+});
+
+export const uploadVersionFieldsSchema = z.object({
+  note: z
+    .string()
+    .trim()
+    .max(1000, "Version note must not exceed 1000 characters.")
+    .optional(),
+});

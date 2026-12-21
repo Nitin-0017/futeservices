@@ -103,7 +103,12 @@ export function mapDocumentVersion(
     versionIndex: ver.versionIndex,
     fileName: ver.fileName,
     fileType: ver.fileType,
+    mimeType:
+      ver.mimeType ??
+      (ver.fileType === "pdf" ? "application/pdf" : "text/plain; charset=utf-8"),
     fileSizeBytes: ver.fileSizeBytes,
+    checksumSha256: ver.checksumSha256 ?? null,
+    hasStoredFile: Boolean(ver.storageKey),
     uploadedByName: ver.uploadedByName,
     uploadedByRole: ver.uploadedByRole,
     uploadedAt: ver.uploadedAt.toISOString(),

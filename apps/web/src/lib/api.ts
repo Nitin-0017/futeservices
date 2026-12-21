@@ -120,6 +120,82 @@ export interface WorkspaceOverviewPayload {
   auditLogs: AuditLogEntry[];
 }
 
+export interface UploadDocumentResult {
+  document: ProjectDocument;
+  version: DocumentVersion;
+}
+
+function uploadWithProgress<T>(
+  path: string,
+  formData: FormData,
+  onProgress?: (percent: number) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE_URL}${path}`, true);
+    xhr.withCredentials = true;
+
+    const csrfToken = csrfTokenMemory ?? readCsrfCookie();
+    if (csrfToken) {
+      xhr.setRequestHeader("X-CSRF-Token", csrfToken);
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onProgress(pct);
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(
+        new ApiError(
+          0,
+          "NETWORK_ERROR",
+          "Unable to reach the server. Please verify the API is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onload = () => {
+      let payload: unknown = null;
+      try {
+        payload = JSON.parse(xhr.responseText);
+      } catch {
+        // Non-JSON response
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (payload && typeof payload === "object" && "data" in payload) {
+          resolve((payload as { data: T }).data);
+        } else {
+          resolve(payload as T);
+        }
+        return;
+      }
+
+      const errorObj =
+        payload &&
+        typeof payload === "object" &&
+        "error" in payload &&
+        payload.error &&
+        typeof payload.error === "object"
+          ? (payload.error as { code?: string; message?: string })
+          : undefined;
+
+      reject(
+        new ApiError(
+          xhr.status,
+          errorObj?.code ?? "UPLOAD_FAILED",
+          errorObj?.message ?? "Upload failed. Please check your file and try again.",
+        ),
+      );
+    };
+
+    xhr.send(formData);
+  });
+}
+
 export const api = {
   async login(email: string, password: string): Promise<AuthPayload> {
     const data = await request<AuthPayload>("/auth/login", {
@@ -148,6 +224,56 @@ export const api = {
 
   getWorkspaceOverview(): Promise<WorkspaceOverviewPayload> {
     return request<WorkspaceOverviewPayload>("/workspace/overview");
+  },
+
+  uploadDocument(
+    projectId: string,
+    params: {
+      title: string;
+      category: "PROJECT_BRIEF" | "DESIGN_ADDENDUM" | "LAUNCH_SPECIFICATION";
+      note?: string;
+      file: File;
+      onProgress?: (percent: number) => void;
+    },
+  ): Promise<UploadDocumentResult> {
+    const formData = new FormData();
+    formData.append("title", params.title);
+    formData.append("category", params.category);
+    if (params.note?.trim()) {
+      formData.append("note", params.note.trim());
+    }
+    formData.append("file", params.file);
+
+    return uploadWithProgress<UploadDocumentResult>(
+      `/projects/${encodeURIComponent(projectId)}/documents`,
+      formData,
+      params.onProgress,
+    );
+  },
+
+  uploadDocumentVersion(
+    documentId: string,
+    params: {
+      note?: string;
+      file: File;
+      onProgress?: (percent: number) => void;
+    },
+  ): Promise<UploadDocumentResult> {
+    const formData = new FormData();
+    if (params.note?.trim()) {
+      formData.append("note", params.note.trim());
+    }
+    formData.append("file", params.file);
+
+    return uploadWithProgress<UploadDocumentResult>(
+      `/documents/${encodeURIComponent(documentId)}/versions`,
+      formData,
+      params.onProgress,
+    );
+  },
+
+  getVersionDownloadUrl(documentId: string, versionId: string): string {
+    return `${API_BASE_URL}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/download`;
   },
 
   markNotificationRead(notificationId: string): Promise<{ notification: NotificationItem }> {

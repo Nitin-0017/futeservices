@@ -66,7 +66,10 @@ export interface DocumentVersion {
   versionIndex: number;
   fileName: string;
   fileType: "pdf" | "txt";
+  mimeType?: string;
   fileSizeBytes: number;
+  checksumSha256?: string | null;
+  hasStoredFile?: boolean;
   uploadedByName: string;
   uploadedByRole: Role;
   uploadedAt: string;

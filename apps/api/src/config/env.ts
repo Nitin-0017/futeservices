@@ -27,6 +27,9 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((val) => val === "true"),
+  STORAGE_DRIVER: z.enum(["local"]).default("local"),
+  LOCAL_UPLOAD_DIR: z.string().default("./storage/uploads"),
+  MAX_UPLOAD_SIZE_MB: z.coerce.number().int().min(1).max(50).default(10),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -45,6 +48,10 @@ export const env = {
   isProduction: raw.NODE_ENV === "production",
   isTest: raw.NODE_ENV === "test",
   cookieSecure: raw.NODE_ENV === "production" || Boolean(raw.COOKIE_SECURE),
+  maxUploadSizeBytes: raw.MAX_UPLOAD_SIZE_MB * 1024 * 1024,
+  resolvedUploadDir: path.isAbsolute(raw.LOCAL_UPLOAD_DIR)
+    ? raw.LOCAL_UPLOAD_DIR
+    : path.resolve(__dirname, "../../", raw.LOCAL_UPLOAD_DIR),
   allowedOrigins: raw.CORS_ORIGIN.split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),

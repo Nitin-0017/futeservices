@@ -209,7 +209,9 @@ model DocumentVersion {
   versionIndex     Int
   fileName         String
   fileType         FileType
+  mimeType         String?
   fileSizeBytes    Int
+  checksumSha256   String?
   storageKey       String?
   uploadedByUserId String?
   uploadedByName   String

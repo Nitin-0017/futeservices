@@ -1,5 +1,7 @@
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import dotenv from "dotenv";
+import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import { PrismaClient } from "@prisma/client";
@@ -10,8 +12,15 @@ dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
 const prisma = new PrismaClient();
 
-export async function seedDatabase(client: PrismaClient, password: string) {
+export async function seedDatabase(
+  client: PrismaClient,
+  password: string,
+  options?: { storageBaseDir?: string },
+) {
   const passwordHash = await bcrypt.hash(password, 12);
+  const storageBaseDir =
+    options?.storageBaseDir ??
+    path.resolve(__dirname, "../", process.env.LOCAL_UPLOAD_DIR || "./storage/uploads");
 
   // 1. Organisations
   const alpha = await client.organisation.upsert({
@@ -311,10 +320,35 @@ export async function seedDatabase(client: PrismaClient, password: string) {
 
   for (const ver of versions) {
     const { clauses, ...versionData } = ver;
+    const rawBuffer = Buffer.from(versionData.fullText, "utf-8");
+    const checksumSha256 = crypto.createHash("sha256").update(rawBuffer).digest("hex");
+    const storageKey = `${versionData.organisationId}/${versionData.projectId}/seed-${versionData.id}.txt`;
+    const filePath = path.resolve(storageBaseDir, storageKey);
+
+    await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    try {
+      await fs.writeFile(filePath, rawBuffer, { flag: "wx", mode: 0o600 });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw err;
+      }
+    }
+
     await client.documentVersion.upsert({
       where: { id: versionData.id },
-      update: {},
-      create: versionData,
+      update: {
+        mimeType: "text/plain; charset=utf-8",
+        checksumSha256,
+        storageKey,
+        fileSizeBytes: rawBuffer.length,
+      },
+      create: {
+        ...versionData,
+        mimeType: "text/plain; charset=utf-8",
+        checksumSha256,
+        storageKey,
+        fileSizeBytes: rawBuffer.length,
+      },
     });
 
     for (const clause of clauses) {

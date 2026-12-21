@@ -1,12 +1,15 @@
+import { useState } from "react";
 import {
   ArrowRight,
   Bell,
   CheckCheck,
   ClipboardCheck,
+  Download,
   FileDiff,
   FileText,
   Lock,
   ShieldCheck,
+  Upload,
   Users,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -16,18 +19,43 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { PhaseNotice } from "@/components/shared/PhaseNotice";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { UploadDocumentDialog } from "@/components/shared/UploadDocumentDialog";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
-import { formatFileSize, formatRoleLabel, formatShortDate } from "@/lib/utils";
+import { api } from "@/lib/api";
+import {
+  formatDateTime,
+  formatFileSize,
+  formatRoleLabel,
+  formatShortDate,
+} from "@/lib/utils";
+import type { ProjectDocument } from "@/types/domain";
 
 export function DocumentsPage() {
-  const { organisation, projects, documentVersions } = useAuth();
-  if (!organisation) return null;
+  const {
+    user,
+    organisation,
+    projects,
+    documents,
+    documentVersions,
+    refreshWorkspace,
+  } = useAuth();
+  const [uploadNewOpen, setUploadNewOpen] = useState(false);
+  const [revisionTargetDoc, setRevisionTargetDoc] =
+    useState<ProjectDocument | null>(null);
 
-  const sortedVersions = [...documentVersions].sort(
-    (a, b) =>
-      new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
-  );
+  if (!user || !organisation) return null;
+
+  const isDesigner = user.role === "designer";
+
+  const rows = documents.map((doc) => {
+    const project = projects.find((p) => p.id === doc.projectId);
+    const versions = documentVersions
+      .filter((v) => v.documentId === doc.id)
+      .sort((a, b) => b.versionIndex - a.versionIndex);
+    const latest = versions[0];
+    return { doc, project, versions, latest };
+  });
 
   return (
     <div className="space-y-8">
@@ -35,67 +63,161 @@ export function DocumentsPage() {
         eyebrow={organisation.name}
         title="Documents & Versions"
         description="Immutable version ledger for project briefs stored in your organisation. Original baselines are never overwritten."
+        action={
+          isDesigner && projects.length > 0 ? (
+            <Button onClick={() => setUploadNewOpen(true)}>
+              <Upload className="h-4 w-4" />
+              <span>Upload document</span>
+            </Button>
+          ) : undefined
+        }
       />
 
-      <PhaseNotice
-        label="Phase 3 upload pipeline"
-        message="TXT and text-based PDF uploads, file validation, and version storage abstraction will be connected once the Express + PostgreSQL backend is built in Phases 2–3."
-      />
-
-      <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13.5px]">
-            <thead>
-              <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                <th className="px-5 py-3">Document & file</th>
-                <th className="px-5 py-3">Project</th>
-                <th className="px-5 py-3">Version</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Uploaded</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#DFE1DC]">
-              {sortedVersions.map((ver) => {
-                const project = projects.find((p) => p.id === ver.projectId);
-                return (
-                  <tr key={ver.id} className="hover:bg-[#F9F9F6]">
+      {rows.length === 0 ? (
+        <EmptyState
+          icon={FileText}
+          title="No documents uploaded yet"
+          description={
+            isDesigner
+              ? "Upload a UTF-8 TXT or text-based PDF brief to establish Version 1."
+              : "Project documents uploaded by your Design team will appear here."
+          }
+          action={
+            isDesigner && projects.length > 0 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setUploadNewOpen(true)}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Upload first document</span>
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[13.5px]">
+              <thead>
+                <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
+                  <th className="px-5 py-3">Document name</th>
+                  <th className="px-5 py-3">Project</th>
+                  <th className="px-5 py-3">Type</th>
+                  <th className="px-5 py-3">Latest version</th>
+                  <th className="px-5 py-3">Last uploaded by</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DFE1DC]">
+                {rows.map(({ doc, project, latest, versions }) => (
+                  <tr key={doc.id} className="hover:bg-[#F9F9F6]">
                     <td className="px-5 py-3.5">
                       <Link
-                        to={`/projects/${ver.projectId}?tab=documents`}
+                        to={`/projects/${doc.projectId}?tab=documents`}
                         className="group block"
                       >
-                        <p className="font-mono text-[12.5px] font-medium text-[#252D2B] group-hover:text-[#385141]">
-                          {ver.fileName}
+                        <p className="font-medium text-[#252D2B] group-hover:text-[#385141]">
+                          {doc.title}
                         </p>
                         <p className="mt-0.5 text-[12px] text-[#777D77]">
-                          {ver.fileType.toUpperCase()} ·{" "}
-                          {formatFileSize(ver.fileSizeBytes)} · {ver.uploadedByName}
+                          {doc.category} · {versions.length}{" "}
+                          {versions.length === 1 ? "version" : "versions"}
                         </p>
                       </Link>
                     </td>
                     <td className="px-5 py-3.5 text-[#5E6560]">
                       {project?.name ?? "—"}
                     </td>
+                    <td className="px-5 py-3.5 font-mono text-[12px] text-[#5E6560]">
+                      {latest ? latest.fileType.toUpperCase() : "—"}
+                    </td>
                     <td className="px-5 py-3.5">
-                      <span className="inline-flex rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[12px] font-medium text-[#252D2B]">
-                        {ver.versionNumber}
-                      </span>
+                      {latest ? (
+                        <div>
+                          <span className="inline-flex rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[12px] font-medium text-[#252D2B]">
+                            {latest.versionNumber}
+                          </span>
+                          <p className="mt-0.5 text-[11.5px] tabular-nums text-[#949993]">
+                            {formatFileSize(latest.fileSizeBytes)}
+                          </p>
+                        </div>
+                      ) : (
+                        "—"
+                      )}
                     </td>
-                    <td className="px-5 py-3.5 text-[12.5px] text-[#5E6560]">
-                      {ver.status === "baseline"
-                        ? "Issued baseline"
-                        : "Compared revision"}
+                    <td className="px-5 py-3.5 text-[#5E6560]">
+                      <p className="text-[13px] text-[#252D2B]">
+                        {latest?.uploadedByName ?? "—"}
+                      </p>
+                      <p className="text-[11.5px] tabular-nums text-[#949993]">
+                        {latest ? formatDateTime(latest.uploadedAt) : ""}
+                      </p>
                     </td>
-                    <td className="px-5 py-3.5 text-right tabular-nums text-[12.5px] text-[#777D77] whitespace-nowrap">
-                      {formatShortDate(ver.uploadedAt)}
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
+                        {isDesigner && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRevisionTargetDoc(doc)}
+                          >
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>New version</span>
+                          </Button>
+                        )}
+                        {latest?.hasStoredFile && (
+                          <Button variant="ghost" size="sm" asChild>
+                            <a
+                              href={api.getVersionDownloadUrl(doc.id, latest.id)}
+                              download
+                              title="Download latest original file"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              <span>Download</span>
+                            </a>
+                          </Button>
+                        )}
+                        <Button variant="ghost" size="sm" asChild>
+                          <Link to={`/projects/${doc.projectId}?tab=documents`}>
+                            Open
+                          </Link>
+                        </Button>
+                      </div>
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
+
+      {isDesigner && (
+        <>
+          <UploadDocumentDialog
+            open={uploadNewOpen}
+            onOpenChange={setUploadNewOpen}
+            mode="new_document"
+            projects={projects}
+            defaultProjectId={projects[0]?.id}
+            onUploaded={async () => {
+              await refreshWorkspace();
+            }}
+          />
+          <UploadDocumentDialog
+            open={Boolean(revisionTargetDoc)}
+            onOpenChange={(next) => {
+              if (!next) setRevisionTargetDoc(null);
+            }}
+            mode="new_version"
+            targetDocument={revisionTargetDoc ?? undefined}
+            onUploaded={async () => {
+              await refreshWorkspace();
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

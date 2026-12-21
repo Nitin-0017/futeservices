@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { prisma } from "../config/prisma.js";
 import * as authController from "../controllers/auth.controller.js";
+import * as documentController from "../controllers/document.controller.js";
 import * as workspaceController from "../controllers/workspace.controller.js";
 import { authenticate, requireRole, verifyCsrf } from "../middleware/auth.js";
+import { handleSingleFileUpload } from "../middleware/upload.js";
 import { validate } from "../middleware/validate.js";
 import {
   idParamSchema,
@@ -55,6 +57,15 @@ apiRouter.get(
   validate({ params: idParamSchema("projectId") }),
   workspaceController.getProjectDocuments,
 );
+apiRouter.post(
+  "/projects/:projectId/documents",
+  authenticate,
+  verifyCsrf,
+  requireRole("designer"),
+  validate({ params: idParamSchema("projectId") }),
+  handleSingleFileUpload,
+  documentController.createDocument,
+);
 
 // Documents & Versions
 apiRouter.get(
@@ -68,6 +79,31 @@ apiRouter.get(
   authenticate,
   validate({ params: idParamSchema("documentId") }),
   workspaceController.getDocumentVersions,
+);
+apiRouter.post(
+  "/documents/:documentId/versions",
+  authenticate,
+  verifyCsrf,
+  requireRole("designer"),
+  validate({ params: idParamSchema("documentId") }),
+  handleSingleFileUpload,
+  documentController.createDocumentVersion,
+);
+apiRouter.get(
+  "/documents/:documentId/versions/:versionId",
+  authenticate,
+  validate({
+    params: idParamSchema("documentId").merge(idParamSchema("versionId")),
+  }),
+  documentController.getDocumentVersion,
+);
+apiRouter.get(
+  "/documents/:documentId/versions/:versionId/download",
+  authenticate,
+  validate({
+    params: idParamSchema("documentId").merge(idParamSchema("versionId")),
+  }),
+  documentController.downloadDocumentVersion,
 );
 
 // Notifications

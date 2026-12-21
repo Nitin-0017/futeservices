@@ -113,8 +113,8 @@ export function ProjectOfficePage() {
       />
 
       <PhaseNotice
-        label="Phase 2 live workspace"
-        message="Authenticated against the Express API with PostgreSQL tenant isolation and server-side RBAC. Document uploads (Phase 3), OpenAI comparisons (Phase 4), and Review Desk UI controls (Phase 5) remain queued."
+        label="Phase 3 live workspace"
+        message="Authenticated against Express + PostgreSQL with tenant isolation, RBAC, and immutable TXT/PDF document uploads. OpenAI comparisons (Phase 4) and interactive Review Desk UI controls (Phase 5) remain queued."
       />
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_340px]">
@@ -402,13 +402,13 @@ export function ProjectOfficePage() {
             <section className="rounded-[10px] border border-[#DFE1DC] bg-[#F9F9F6] p-4 space-y-2.5">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-[#252D2B]">
                 <Upload className="h-3.5 w-3.5 text-[#789581]" />
-                <span>Document upload pipeline</span>
+                <span>Upload brief revisions</span>
               </div>
               <p className="text-[12.5px] leading-relaxed text-[#5E6560]">
-                TXT and text-based PDF version uploads with non-destructive storage connect in Phase 3.
+                Upload UTF-8 TXT or text-based PDF documents with immutable version history and SHA-256 checksums.
               </p>
               <Button variant="outline" size="sm" asChild className="w-full">
-                <Link to="/documents">Inspect archive layout</Link>
+                <Link to="/documents">Open document archive</Link>
               </Button>
             </section>
           )}
