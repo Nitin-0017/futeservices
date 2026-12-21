@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Building2, LockKeyhole, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Building2,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  ShieldCheck,
+} from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
@@ -9,22 +16,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
-import { ORGANISATIONS, SEED_USERS } from "@/data/seed";
-import { formatRoleLabel } from "@/lib/utils";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid work email address."),
-  password: z
-    .string()
-    .min(6, "Password must be at least 6 characters (mocked in Phase 1)."),
+  password: z.string().min(6, "Password must be at least 6 characters."),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const { signInByEmail, signInAsSeedUser } = useAuth();
+  const { signInByEmail } = useAuth();
   const navigate = useNavigate();
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -38,15 +42,12 @@ export function LoginPage() {
     setAuthError(null);
     const result = signInByEmail(values.email);
     if (!result.ok) {
-      setAuthError(result.error ?? "Unable to sign in.");
+      setAuthError(
+        result.error ??
+          "Invalid email or password. Please check your credentials and try again.",
+      );
       return;
     }
-    navigate("/", { replace: true });
-  };
-
-  const handleSeedSelect = (userId: string) => {
-    setAuthError(null);
-    signInAsSeedUser(userId);
     navigate("/", { replace: true });
   };
 
@@ -139,128 +140,107 @@ export function LoginPage() {
 
       {/* Right Sign-In Column */}
       <div className="flex min-h-screen flex-col justify-center bg-white px-6 py-12 sm:px-12 lg:px-14 xl:px-20">
-        <div className="mx-auto w-full max-w-[400px] space-y-8">
+        <div className="mx-auto w-full max-w-[380px] space-y-8">
           {/* Mobile Brand */}
           <div className="flex items-center gap-2.5 lg:hidden">
             <BrandMark />
-            <span className="text-[14px] font-semibold tracking-[-0.015em] text-[#252D2B]">
-              Project Change Desk
-            </span>
+            <div>
+              <p className="text-[14px] font-semibold leading-tight tracking-[-0.015em] text-[#252D2B]">
+                Project Change Desk
+              </p>
+              <p className="text-[11px] text-[#777D77]">
+                Document Change Intelligence
+              </p>
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <h2 className="text-[24px] font-semibold tracking-[-0.025em] text-[#252D2B]">
-              Sign in to workspace
+          <div className="space-y-2">
+            <h2 className="text-[26px] font-semibold leading-[1.2] tracking-[-0.025em] text-[#252D2B]">
+              Sign in
             </h2>
             <p className="text-[14px] leading-relaxed text-[#777D77]">
-              Enter your organisation email to access assigned project dossiers and change reviews.
+              Access your organisation’s project briefs, revision comparisons, and change approvals.
             </p>
           </div>
 
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            className="space-y-5"
+            noValidate
+          >
             <div className="space-y-1.5">
               <Label htmlFor="email">Work email</Label>
               <Input
                 id="email"
                 type="email"
                 autoComplete="email"
-                placeholder="alpha.reviewer@cedar.example"
+                placeholder="name@company.com"
+                className="h-10"
+                aria-invalid={Boolean(form.formState.errors.email)}
                 {...form.register("email")}
               />
               {form.formState.errors.email && (
-                <p className="text-[12px] text-[#843B32]">
+                <p className="text-[12px] text-[#843B32]" role="alert">
                   {form.formState.errors.email.message}
                 </p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                <span className="text-[11.5px] text-[#949993]">
-                  Mocked in Phase 1
-                </span>
+              <Label htmlFor="password">Password</Label>
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  className="h-10 pr-10"
+                  aria-invalid={Boolean(form.formState.errors.password)}
+                  {...form.register("password")}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[5px] p-1 text-[#777D77] transition-colors hover:bg-[#ECEBE6] hover:text-[#252D2B] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#789581] cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                  ) : (
+                    <Eye className="h-4 w-4" strokeWidth={1.75} />
+                  )}
+                </button>
               </div>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="••••••••"
-                {...form.register("password")}
-              />
               {form.formState.errors.password && (
-                <p className="text-[12px] text-[#843B32]">
+                <p className="text-[12px] text-[#843B32]" role="alert">
                   {form.formState.errors.password.message}
                 </p>
               )}
             </div>
 
             {authError && (
-              <div className="rounded-[7px] border border-[#E2C3BE] bg-[#F7EAE8] px-3 py-2 text-[12.5px] text-[#843B32]">
+              <div
+                role="alert"
+                className="rounded-[7px] border border-[#E2C3BE] bg-[#F7EAE8] px-3.5 py-2.5 text-[12.5px] leading-snug text-[#843B32]"
+              >
                 {authError}
               </div>
             )}
 
-            <Button type="submit" className="w-full h-10">
+            <Button
+              type="submit"
+              className="w-full h-10"
+              disabled={form.formState.isSubmitting}
+            >
               <span>Sign in</span>
               <ArrowRight className="h-4 w-4" />
             </Button>
           </form>
 
-          {/* Development-only Synthetic Seed Account Access */}
-          <div className="space-y-3 border-t border-[#DFE1DC] pt-6">
-            <div className="flex items-center justify-between">
-              <p className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
-                Phase 1 test accounts
-              </p>
-              <span className="rounded-[5px] bg-[#ECEBE6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#5E6560]">
-                Dev only
-              </span>
-            </div>
-            <p className="text-[12.5px] leading-relaxed text-[#777D77]">
-              Select a fictional account below to preview role-specific navigation and strict organisation isolation. Backend JWT authentication is wired in Phase 2.
-            </p>
-
-            <div className="space-y-3 pt-1">
-              {ORGANISATIONS.map((org) => (
-                <div key={org.id} className="space-y-1.5">
-                  <p className="text-[11px] font-medium text-[#949993]">
-                    {org.name}
-                  </p>
-                  <div className="space-y-1">
-                    {SEED_USERS.filter((u) => u.organisationId === org.id).map(
-                      (account) => (
-                        <button
-                          key={account.id}
-                          type="button"
-                          onClick={() => handleSeedSelect(account.id)}
-                          className="group flex w-full items-center justify-between gap-3 rounded-[8px] border border-[#DFE1DC] bg-[#F9F9F6] px-3 py-2 text-left transition-colors hover:border-[#789581] hover:bg-white cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[#EBF0EC] text-[11px] font-semibold text-[#385141]">
-                              {account.initials}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-[13px] font-medium text-[#252D2B]">
-                                {account.name}
-                                <span className="ml-1.5 font-normal text-[#777D77]">
-                                  · {formatRoleLabel(account.role)}
-                                </span>
-                              </p>
-                              <p className="truncate font-mono text-[11px] text-[#777D77]">
-                                {account.email}
-                              </p>
-                            </div>
-                          </div>
-                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#949993] transition-transform group-hover:translate-x-0.5 group-hover:text-[#252D2B]" />
-                        </button>
-                      ),
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <p className="border-t border-[#DFE1DC] pt-5 text-[12px] leading-relaxed text-[#949993]">
+            Access is restricted to authorised organisation members. Contact your workspace administrator if you need an account or role update.
+          </p>
         </div>
       </div>
     </div>

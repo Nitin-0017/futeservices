@@ -56,9 +56,9 @@ npm run typecheck
 npm run build
 ```
 
-## Phase 1 Test Accounts (Synthetic Data Only)
+## Development Test Accounts (Synthetic Data Only)
 
-Select any account on the login screen (or use the bottom-left preview session switcher inside the sidebar) to inspect role-aware navigation and tenant isolation:
+The public `/login` screen contains no test accounts or internal development notes. When running locally with `npm run dev`, open `http://127.0.0.1:5173/dev/accounts` (strictly gated by `import.meta.env.DEV` and excluded from production builds) or use the bottom-left session switcher inside the sidebar to inspect role-aware navigation and tenant isolation:
 
 | Organisation | Account | Email | Role |
 |---|---|---|---|

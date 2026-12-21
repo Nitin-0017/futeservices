@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -13,6 +14,14 @@ import {
   OrganisationSettingsPage,
   ReviewDeskPage,
 } from "@/pages/SecondaryPages";
+
+const DevAccessPage = import.meta.env.DEV
+  ? lazy(() =>
+      import("@/pages/DevAccessPage").then((m) => ({
+        default: m.DevAccessPage,
+      })),
+    )
+  : null;
 
 function ProtectedRoutes() {
   const { isAuthenticated } = useAuth();
@@ -37,6 +46,16 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<PublicLoginRoute />} />
+            {import.meta.env.DEV && DevAccessPage && (
+              <Route
+                path="/dev/accounts"
+                element={
+                  <Suspense fallback={null}>
+                    <DevAccessPage />
+                  </Suspense>
+                }
+              />
+            )}
             <Route element={<ProtectedRoutes />}>
               <Route index element={<ProjectOfficePage />} />
               <Route path="/projects" element={<ProjectsListPage />} />

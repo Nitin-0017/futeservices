@@ -101,7 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return {
         ok: false,
         error:
-          "No Phase 1 preview account matched that email. Select a seeded account below to continue.",
+          "Invalid email or password. Please check your credentials and try again.",
       };
     }
     setUserId(matched.id);
