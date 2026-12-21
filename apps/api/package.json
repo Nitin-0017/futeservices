@@ -1,0 +1,6 @@
+{
+  "name": "@project-change-desk/api",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Backend API scaffold for Project Change Desk (implemented in Phase 2)."
+}

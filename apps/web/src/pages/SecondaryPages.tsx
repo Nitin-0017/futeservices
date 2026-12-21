@@ -1,0 +1,491 @@
+import {
+  ArrowRight,
+  Bell,
+  CheckCheck,
+  ClipboardCheck,
+  FileDiff,
+  FileText,
+  Lock,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { DeptBadge } from "@/components/shared/DeptBadge";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { PhaseNotice } from "@/components/shared/PhaseNotice";
+import { SectionHeading } from "@/components/shared/SectionHeading";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/AuthContext";
+import { formatFileSize, formatRoleLabel, formatShortDate } from "@/lib/utils";
+
+export function DocumentsPage() {
+  const { organisation, projects, documentVersions } = useAuth();
+  if (!organisation) return null;
+
+  const sortedVersions = [...documentVersions].sort(
+    (a, b) =>
+      new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
+  );
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow={organisation.name}
+        title="Documents & Versions"
+        description="Immutable version ledger for project briefs stored in your organisation. Original baselines are never overwritten."
+      />
+
+      <PhaseNotice
+        label="Phase 3 upload pipeline"
+        message="TXT and text-based PDF uploads, file validation, and version storage abstraction will be connected once the Express + PostgreSQL backend is built in Phases 2–3."
+      />
+
+      <div className="overflow-hidden rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-[13.5px]">
+            <thead>
+              <tr className="border-b border-[#DFE1DC] bg-[#F9F9F6] text-[11px] font-medium uppercase tracking-[0.06em] text-[#777D77]">
+                <th className="px-5 py-3">Document & file</th>
+                <th className="px-5 py-3">Project</th>
+                <th className="px-5 py-3">Version</th>
+                <th className="px-5 py-3">Status</th>
+                <th className="px-5 py-3 text-right">Uploaded</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#DFE1DC]">
+              {sortedVersions.map((ver) => {
+                const project = projects.find((p) => p.id === ver.projectId);
+                return (
+                  <tr key={ver.id} className="hover:bg-[#F9F9F6]">
+                    <td className="px-5 py-3.5">
+                      <Link
+                        to={`/projects/${ver.projectId}?tab=documents`}
+                        className="group block"
+                      >
+                        <p className="font-mono text-[12.5px] font-medium text-[#252D2B] group-hover:text-[#385141]">
+                          {ver.fileName}
+                        </p>
+                        <p className="mt-0.5 text-[12px] text-[#777D77]">
+                          {ver.fileType.toUpperCase()} ·{" "}
+                          {formatFileSize(ver.fileSizeBytes)} · {ver.uploadedByName}
+                        </p>
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3.5 text-[#5E6560]">
+                      {project?.name ?? "—"}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className="inline-flex rounded-[5px] border border-[#DFE1DC] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[12px] font-medium text-[#252D2B]">
+                        {ver.versionNumber}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-[12.5px] text-[#5E6560]">
+                      {ver.status === "baseline"
+                        ? "Issued baseline"
+                        : "Compared revision"}
+                    </td>
+                    <td className="px-5 py-3.5 text-right tabular-nums text-[12.5px] text-[#777D77] whitespace-nowrap">
+                      {formatShortDate(ver.uploadedAt)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ChangeIntelligencePage() {
+  const { user, organisation, projects, detectedChanges } = useAuth();
+  if (!user || !organisation) return null;
+
+  const isDeptConsumer = user.role === "marketing" || user.role === "sales";
+  const visibleChanges = isDeptConsumer
+    ? detectedChanges.filter((c) => c.status === "approved")
+    : detectedChanges.filter((c) => c.status !== "unchanged");
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow={organisation.name}
+        title="Change Intelligence"
+        description={
+          isDeptConsumer
+            ? `Approved specification changes and departmental actions released for ${user.department}.`
+            : "Cross-project index of detected specification changes, source evidence, and inferred departmental impact."
+        }
+      />
+
+      <PhaseNotice
+        label="Phase 4 AI integration"
+        message="Structured OpenAI version comparison with JSON schema validation, explicit-vs-inferred labelling, and retry-safe failure handling is scheduled for Phase 4."
+      />
+
+      {visibleChanges.length === 0 ? (
+        <EmptyState
+          icon={isDeptConsumer ? Lock : FileDiff}
+          title={
+            isDeptConsumer
+              ? `No approved changes released for ${user.department}`
+              : "No changes detected yet"
+          }
+          description={
+            isDeptConsumer
+              ? "Pending brief revisions remain restricted until a reviewer formally approves them."
+              : "Upload a revised version alongside an existing project baseline to run change detection."
+          }
+        />
+      ) : (
+        <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+          {visibleChanges.map((change) => {
+            const project = projects.find((p) => p.id === change.projectId);
+            return (
+              <Link
+                key={change.id}
+                to={`/projects/${change.projectId}?tab=changes&change=${change.id}`}
+                className="group flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#F9F9F6] sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#777D77]">
+                    <span className="font-medium text-[#252D2B]">
+                      {project?.name}
+                    </span>
+                    <span className="text-[#C9CCC6]">·</span>
+                    <span className="font-mono text-[11px]">
+                      {change.fromVersionNumber} → {change.toVersionNumber}
+                    </span>
+                    <span className="text-[#C9CCC6]">·</span>
+                    <span className="font-mono text-[11px]">
+                      {change.originalEvidence.sectionRef}
+                    </span>
+                  </div>
+                  <p className="text-[15px] font-medium text-[#252D2B] group-hover:text-[#385141]">
+                    {change.summary}
+                  </p>
+                  <p className="text-[13px] tabular-nums text-[#5E6560]">
+                    <span className="line-through text-[#949993]">
+                      {change.previousValue}
+                    </span>
+                    <span className="mx-2 text-[#949993]">→</span>
+                    <span className="font-medium text-[#252D2B]">
+                      {change.newValue}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {change.impacts.map((imp) => (
+                      <DeptBadge
+                        key={imp.department}
+                        department={imp.department}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
+                  <StatusBadge status={change.status} />
+                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#777D77] group-hover:text-[#252D2B]">
+                    <span>Inspect evidence</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ReviewDeskPage() {
+  const { user, organisation, projects, detectedChanges } = useAuth();
+  if (!user || !organisation) return null;
+
+  const isReviewer = user.role === "reviewer";
+  const isDesigner = user.role === "designer";
+  const pendingChanges = detectedChanges.filter((c) => c.status === "pending");
+
+  if (!isReviewer && !isDesigner) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow={organisation.name}
+          title="Review Desk"
+          description="Restricted governance workflow for reviewers and design submitters."
+        />
+        <EmptyState
+          icon={Lock}
+          title="Reviewer access required"
+          description={`Your current role (${formatRoleLabel(user.role)}) cannot access pending reviews or approve/reject project changes. Only approved changes appear in your Project Office.`}
+          action={
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/">Return to Project Office</Link>
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow={`${organisation.name} · ${isReviewer ? "Decision authority" : "Read-only submission status"}`}
+        title="Review Desk"
+        description={
+          isReviewer
+            ? "Inspect source quotes and departmental impact before approving or rejecting each detected change."
+            : "Track status of changes submitted from your design revisions. Only reviewers can approve or reject."
+        }
+      />
+
+      <PhaseNotice
+        label="Phase 5 approval workflow"
+        message={
+          isReviewer
+            ? "Persistent approve/reject actions, required reviewer comments, audit logging, and automatic Marketing/Sales notifications will be enabled in Phase 5."
+            : "Designers have read-only access to the review queue. Backend RBAC in Phase 2 will strictly reject approval requests from non-reviewer roles."
+        }
+      />
+
+      {pendingChanges.length === 0 ? (
+        <EmptyState
+          icon={ClipboardCheck}
+          title="All changes reviewed"
+          description={`No pending change decisions remain in ${organisation.name}.`}
+        />
+      ) : (
+        <div className="space-y-3">
+          {pendingChanges.map((change) => {
+            const project = projects.find((p) => p.id === change.projectId);
+            return (
+              <div
+                key={change.id}
+                className="flex flex-col gap-4 rounded-[10px] border border-[#DFE1DC] bg-white p-5 shadow-sheet sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#777D77]">
+                    <span className="font-medium text-[#252D2B]">
+                      {project?.name}
+                    </span>
+                    <span className="text-[#C9CCC6]">·</span>
+                    <span className="font-mono text-[11px]">
+                      {change.originalEvidence.sectionRef}
+                    </span>
+                    <span className="text-[#C9CCC6]">·</span>
+                    <span className="font-mono text-[11px]">
+                      {change.fromVersionNumber} → {change.toVersionNumber}
+                    </span>
+                  </div>
+                  <h3 className="text-[15px] font-semibold text-[#252D2B]">
+                    {change.summary}
+                  </h3>
+                  <p className="text-[13px] tabular-nums text-[#5E6560]">
+                    <span className="line-through text-[#949993]">
+                      {change.previousValue}
+                    </span>
+                    <span className="mx-2 text-[#949993]">→</span>
+                    <span className="font-medium text-[#252D2B]">
+                      {change.newValue}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {change.impacts.map((imp) => (
+                      <DeptBadge
+                        key={imp.department}
+                        department={imp.department}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2.5 sm:flex-col sm:items-end">
+                  <StatusBadge status={change.status} />
+                  <Button variant="outline" size="sm" asChild>
+                    <Link
+                      to={`/projects/${change.projectId}?tab=changes&change=${change.id}`}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>Inspect evidence</span>
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function NotificationsPage() {
+  const {
+    user,
+    organisation,
+    notifications,
+    unreadNotificationCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+  } = useAuth();
+
+  if (!user || !organisation) return null;
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow={`${organisation.name} · ${formatRoleLabel(user.role)}`}
+        title="Notifications"
+        description="In-app updates scoped strictly to your organisation and role permissions."
+        action={
+          unreadNotificationCount > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={markAllNotificationsRead}
+            >
+              <CheckCheck className="h-4 w-4" />
+              <span>Mark all read</span>
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {notifications.length === 0 ? (
+        <EmptyState
+          icon={Bell}
+          title="No notifications yet"
+          description="You will be notified here when relevant brief revisions or approved changes are released."
+        />
+      ) : (
+        <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+          {notifications.map((item) => (
+            <Link
+              key={item.id}
+              to={item.href}
+              onClick={() => markNotificationRead(item.id)}
+              className="flex items-start gap-3 px-5 py-4 transition-colors hover:bg-[#F9F9F6]"
+            >
+              <span
+                className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
+                  item.read ? "bg-[#DFE1DC]" : "bg-[#789581]"
+                }`}
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-[14px] font-medium text-[#252D2B]">
+                    {item.title}
+                  </p>
+                  <span className="tabular-nums text-[12px] text-[#949993]">
+                    {formatShortDate(item.createdAt)}
+                  </span>
+                </div>
+                <p className="text-[13px] leading-relaxed text-[#5E6560]">
+                  {item.body}
+                </p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function OrganisationSettingsPage() {
+  const { organisation, organisationMembers, user } = useAuth();
+  if (!organisation || !user) return null;
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Tenant configuration"
+        title="Organisation Settings"
+        description={`Workspace boundary and assigned member roles for ${organisation.name}.`}
+      />
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_320px]">
+        <section className="space-y-4">
+          <SectionHeading
+            title="Organisation members"
+            count={organisationMembers.length}
+            description="Users from other organisations are never listed or permitted access."
+          />
+
+          <div className="divide-y divide-[#DFE1DC] rounded-[10px] border border-[#DFE1DC] bg-white shadow-sheet">
+            {organisationMembers.map((member) => (
+              <div
+                key={member.id}
+                className="flex items-center justify-between gap-4 px-5 py-3.5"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[#EBF0EC] text-[12px] font-semibold text-[#385141]">
+                    {member.initials}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13.5px] font-medium text-[#252D2B]">
+                      {member.name}
+                      {member.id === user.id && (
+                        <span className="ml-2 text-[11px] font-normal text-[#789581]">
+                          (You)
+                        </span>
+                      )}
+                    </p>
+                    <p className="truncate font-mono text-[11.5px] text-[#777D77]">
+                      {member.email}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <DeptBadge department={member.department} />
+                  <span className="rounded-[5px] border border-[#DFE1DC] bg-white px-2 py-0.5 text-[11.5px] font-medium text-[#252D2B]">
+                    {formatRoleLabel(member.role)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <aside className="space-y-4">
+          <div className="rounded-[10px] border border-[#DFE1DC] bg-white p-5 shadow-sheet space-y-3">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#252D2B]">
+              <ShieldCheck className="h-4 w-4 text-[#789581]" />
+              <span>Tenant profile</span>
+            </div>
+            <dl className="space-y-2.5 text-[13px]">
+              <div className="border-b border-[#DFE1DC] pb-2">
+                <dt className="text-[11.5px] text-[#777D77]">Name</dt>
+                <dd className="font-medium text-[#252D2B]">
+                  {organisation.name}
+                </dd>
+              </div>
+              <div className="border-b border-[#DFE1DC] pb-2">
+                <dt className="text-[11.5px] text-[#777D77]">Tenant code</dt>
+                <dd className="font-mono font-medium text-[#252D2B]">
+                  {organisation.code}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11.5px] text-[#777D77]">Portfolio</dt>
+                <dd className="text-[#5E6560]">{organisation.region}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="rounded-[10px] border border-[#DFE1DC] bg-[#F9F9F6] p-4 text-[12.5px] leading-relaxed text-[#5E6560]">
+            <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[#252D2B]">
+              <Users className="h-3.5 w-3.5 text-[#789581]" />
+              <span>Server-side enforcement</span>
+            </div>
+            Organisation membership and RBAC checks move to Express middleware + Prisma queries in Phase 2.
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
