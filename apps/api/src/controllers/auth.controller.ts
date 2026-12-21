@@ -16,9 +16,9 @@ function sessionCookieOptions() {
   return {
     httpOnly: true,
     secure: env.cookieSecure,
-    sameSite: "lax" as const,
+    sameSite: env.COOKIE_SAME_SITE,
     path: "/",
-    maxAge: 60 * 60 * 1000, // 1 hour matching JWT_EXPIRES_IN default
+    maxAge: env.cookieMaxAgeMs,
   };
 }
 
@@ -26,9 +26,9 @@ function csrfCookieOptions() {
   return {
     httpOnly: false, // readable by frontend JS to send in X-CSRF-Token header
     secure: env.cookieSecure,
-    sameSite: "lax" as const,
+    sameSite: env.COOKIE_SAME_SITE,
     path: "/",
-    maxAge: 60 * 60 * 1000,
+    maxAge: env.cookieMaxAgeMs,
   };
 }
 
@@ -86,13 +86,13 @@ export async function logout(req: Request, res: Response, next: NextFunction) {
     res.clearCookie(SESSION_COOKIE_NAME, {
       httpOnly: true,
       secure: env.cookieSecure,
-      sameSite: "lax",
+      sameSite: env.COOKIE_SAME_SITE,
       path: "/",
     });
     res.clearCookie(CSRF_COOKIE_NAME, {
       httpOnly: false,
       secure: env.cookieSecure,
-      sameSite: "lax",
+      sameSite: env.COOKIE_SAME_SITE,
       path: "/",
     });
 

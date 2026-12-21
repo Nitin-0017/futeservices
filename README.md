@@ -2,7 +2,7 @@
 
 AI-powered document change intelligence and approval platform for real-estate development companies.
 
-> **Current milestone:** Phase 5.5 complete — Redesigned dark split-panel login page matching the reference aesthetic, plus selective integration of `Frame`/`Table`, `CodeComparison`, `FileTree`, `Highlighter`, `AnimatedCircularProgressBar`, `AnimatedList`, and restrained Recharts governance charts (`DepartmentImpactsBarChart` & `ReviewStatusDonutChart`) across workspace pages.
+> **Current milestone:** Phase 6 complete — Production readiness & security hardening: rate limiting on login/AI/uploads/API, constant-time CSRF verification, hardened Helmet headers & trust proxy support, liveness/readiness health endpoints, S3-compatible persistent object storage adapter (`STORAGE_DRIVER=s3`), Render Blueprint (`render.yaml`), Vercel SPA config (`apps/web/vercel.json`), Docker production image (`apps/api/Dockerfile`), and automated security tests.
 
 ## Architecture Overview
 
@@ -223,10 +223,49 @@ Automated tests (`npm run test:api`) mock Groq so zero API credits are consumed.
   - `Sales`: views **only** `approved` changes affecting `Sales`; blocked from pending/rejected changes and review history.
 - **Database migration:** Added `change_rejected` value to the `NotificationType` enum (`20261221081507_add_change_rejected_notification`), applied to both `project_change_desk` and `project_change_desk_test`.
 
-## Known Limitations (Queued for Phase 6)
+## Known Limitations
 
-- **Production deployment & rate limiting (Phase 6):** Production hosting configuration, TLS cookie rollout, and login/AI rate limiting remain to be added.
-- **OCR & cloud storage:** Scanned image-only PDFs without embedded text are rejected rather than OCR-processed; local filesystem storage is used for development.
+- **Cloud credentials not provisioned locally:** Production deployment manifests (`render.yaml`, `apps/web/vercel.json`, `apps/api/Dockerfile`) and the S3-compatible storage adapter (`STORAGE_DRIVER=s3`) are implemented and verified by automated unit/security tests, but live cloud deployment (Render, Vercel, managed PostgreSQL, S3/R2) requires your provider accounts and secrets.
+- **OCR:** Scanned image-only PDFs without embedded text are rejected rather than OCR-processed.
+
+## Production Deployment Guide (Phase 6)
+
+### 1. Security Hardening Summary
+- **HTTP-only JWT sessions + double-submit CSRF:** `COOKIE_SECURE=true` is enforced automatically when `NODE_ENV=production`. Set `COOKIE_SAME_SITE=none` when the frontend and API are deployed on different HTTPS domains (e.g. Vercel + Render); keep `lax` for same-site proxy setups. CSRF checks use `crypto.timingSafeEqual`.
+- **Rate limiting (`express-rate-limit`):**
+  - `POST /api/auth/login` — counts failed attempts only (`AUTH_RATE_LIMIT_MAX`, default `10` / 15 min) for brute-force protection.
+  - `POST .../compare` & `.../retry-comparison` — `AI_RATE_LIMIT_MAX` (default `20` / 15 min).
+  - `POST .../documents` & `.../versions` — `UPLOAD_RATE_LIMIT_MAX` (default `30` / 15 min).
+  - General `/api/*` — `API_RATE_LIMIT_MAX` (default `300` / 15 min; exempts `/api/health` and `/api/health/live`).
+- **Headers & proxy support:** Helmet (`nosniff`, `DENY` framing, `no-referrer`, `same-site` CORP, HSTS in production), `x-powered-by` disabled, configurable `TRUST_PROXY`, strict `CORS_ORIGIN` allowlist, and JSON body limits (`BODY_LIMIT=1mb`).
+- **Placeholder protection:** Server refuses to start in production if `JWT_SECRET` still starts with `replace-with-`, if `COOKIE_SAME_SITE=none` without HTTPS (`COOKIE_SECURE=true`), or if `STORAGE_DRIVER=s3` is missing bucket/credentials.
+
+### 2. Managed PostgreSQL & Migrations
+- Provision a managed PostgreSQL 16+ database (Render Postgres, Neon, Supabase, or RDS).
+- Append `?schema=public&sslmode=require` to the production `DATABASE_URL` when SSL/TLS is required by the host.
+- Apply committed migrations safely using:
+  ```bash
+  npm run db:deploy
+  ```
+- **Never** run `prisma migrate reset` or `prisma db push --force-reset` against production. The dev seed script (`npm run db:seed`) refuses to execute when `NODE_ENV=production`.
+
+### 3. Persistent Document Storage (S3 / Cloudflare R2 / Backblaze B2)
+- Local development uses `STORAGE_DRIVER=local` (stores files outside `apps/web` with `wx` exclusive creation and mode `0600`).
+- Ephemeral cloud hosts must configure `STORAGE_DRIVER=s3` along with `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` (for R2/B2/MinIO), `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_KEY_PREFIX`.
+- Objects are written privately with conditional `IfNoneMatch: "*"` (never overwriting historical versions) and streamed strictly through authenticated, tenant-scoped `GET /api/documents/:documentId/versions/:versionId/download`.
+
+### 4. Deploy Backend (Render Blueprint or Docker)
+- **Option A — Render:** Connect this repository and deploy via [render.yaml](render.yaml). Supply secret values (`CORS_ORIGIN`, `GROQ_API_KEY`, `S3_*`) in the Render dashboard.
+- **Option B — Docker:** Build and run [apps/api/Dockerfile](apps/api/Dockerfile) (Node 24 LTS Alpine, non-root `node` user, runs `prisma migrate deploy && node dist/server.js`).
+- **Health endpoints:**
+  - `GET /api/health/live` — lightweight liveness probe (process uptime, no DB hit).
+  - `GET /api/health` — readiness probe (verifies PostgreSQL `SELECT 1` and reports `storageDriver`).
+
+### 5. Deploy Frontend (Vercel / Static Host)
+- Set root directory to `apps/web`.
+- Build command: `npm run build`, output directory: `dist`.
+- Set `VITE_API_BASE_URL=https://<your-api-domain>/api` (never put backend secrets or `GROQ_API_KEY` in frontend env vars).
+- [apps/web/vercel.json](apps/web/vercel.json) configures SPA fallback rewrites so refreshing nested routes (`/projects/:id`, `/review-desk`, etc.) returns `index.html` cleanly, plus security headers.
 
 ## Phased Roadmap
 
@@ -237,4 +276,5 @@ Automated tests (`npm run test:api`) mock Groq so zero API credits are consumed.
 - [x] **Phase 4** — Backend-only Groq (`groq-sdk`) comparison engine, JSON mode + Zod validation, direct vs inferred impacts, failure/retry recovery, duplicate prevention & frontend comparison UI
 - [x] **Phase 5** — Functional Review Desk queue & filters, side-by-side comparison, approve/reject dialogs, atomic transactions, rejection notifications, Review History ledger & strict department visibility
 - [x] **Phase 5.5** — Dark split-panel login redesign and selective integration of supplied UI components (`Frame`/`Table`, `CodeComparison`, `FileTree`, `Highlighter`, `AnimatedCircularProgressBar`, `AnimatedList`, restrained Recharts donut & dotted bar charts)
-- [ ] **Phase 6** — Production config, rate limiting, deployment & demo guide
+- [x] **Phase 5.6** — Interior UI refinement with dark charcoal sidebar (`#1D2422`), refined contrast & hierarchy across all workspace pages
+- [x] **Phase 6** — Production readiness, rate limiting, constant-time CSRF, Helmet/trust-proxy hardening, S3-compatible storage adapter, Render/Vercel/Docker deployment configs, health probes & security tests

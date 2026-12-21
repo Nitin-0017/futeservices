@@ -1,0 +1,80 @@
+services:
+  - type: web
+    name: project-change-desk-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run prisma:generate --workspace=apps/api && npm run build --workspace=apps/api
+    startCommand: npm run prisma:deploy --workspace=apps/api && node apps/api/dist/server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: project-change-desk-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 1h
+      - key: JWT_ISSUER
+        value: project-change-desk-api
+      - key: JWT_AUDIENCE
+        value: project-change-desk-web
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: CORS_ORIGIN
+        sync: false
+      - key: BODY_LIMIT
+        value: 1mb
+      - key: LOG_LEVEL
+        value: info
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "10"
+      - key: AI_RATE_LIMIT_MAX
+        value: "20"
+      - key: UPLOAD_RATE_LIMIT_MAX
+        value: "30"
+      - key: STORAGE_DRIVER
+        value: s3
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        value: "false"
+      - key: S3_KEY_PREFIX
+        value: project-change-desk/prod
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "10"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_TIMEOUT_MS
+        value: "30000"
+      - key: GROQ_MAX_RETRIES
+        value: "1"
+
+databases:
+  - name: project-change-desk-db
+    plan: free
+    region: singapore
+    databaseName: project_change_desk
+    user: pcd_app

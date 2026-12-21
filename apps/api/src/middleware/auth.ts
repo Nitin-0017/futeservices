@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import type { NextFunction, Request, Response } from "express";
 import type { Role } from "@prisma/client";
 import { prisma } from "../config/prisma.js";
@@ -97,7 +98,16 @@ export function verifyCsrf(req: Request, _res: Response, next: NextFunction) {
     !csrfCookie ||
     typeof csrfCookie !== "string" ||
     !csrfHeader ||
-    csrfCookie !== csrfHeader
+    typeof csrfHeader !== "string"
+  ) {
+    return next(new ForbiddenError("Invalid or missing CSRF token."));
+  }
+
+  const cookieBuf = Buffer.from(csrfCookie, "utf8");
+  const headerBuf = Buffer.from(csrfHeader, "utf8");
+  if (
+    cookieBuf.length !== headerBuf.length ||
+    !crypto.timingSafeEqual(cookieBuf, headerBuf)
   ) {
     return next(new ForbiddenError("Invalid or missing CSRF token."));
   }

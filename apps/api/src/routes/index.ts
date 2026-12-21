@@ -1,10 +1,16 @@
 import { Router } from "express";
 import { prisma } from "../config/prisma.js";
+import { env } from "../config/env.js";
 import * as authController from "../controllers/auth.controller.js";
 import * as comparisonController from "../controllers/comparison.controller.js";
 import * as documentController from "../controllers/document.controller.js";
 import * as workspaceController from "../controllers/workspace.controller.js";
 import { authenticate, requireRole, verifyCsrf } from "../middleware/auth.js";
+import {
+  aiRateLimiter,
+  authRateLimiter,
+  uploadRateLimiter,
+} from "../middleware/rateLimit.js";
 import { handleSingleFileUpload } from "../middleware/upload.js";
 import { validate } from "../middleware/validate.js";
 import {
@@ -17,11 +23,24 @@ import { sendSuccess } from "../utils/response.js";
 
 export const apiRouter = Router();
 
-// Health check (public, minimal non-sensitive info)
+// Liveness probe (public, confirms process is responsive without hitting DB)
+apiRouter.get("/health/live", (_req, res) => {
+  return sendSuccess(res, {
+    status: "ok",
+    uptimeSeconds: Math.round(process.uptime()),
+  });
+});
+
+// Readiness / health check (public, minimal non-sensitive status)
 apiRouter.get("/health", async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return sendSuccess(res, { status: "ok", database: "connected" });
+    return sendSuccess(res, {
+      status: "ok",
+      database: "connected",
+      storageDriver: env.STORAGE_DRIVER,
+      uptimeSeconds: Math.round(process.uptime()),
+    });
   } catch {
     return res.status(503).json({
       error: {
@@ -35,6 +54,7 @@ apiRouter.get("/health", async (_req, res) => {
 // Authentication routes
 apiRouter.post(
   "/auth/login",
+  authRateLimiter,
   validate({ body: loginBodySchema }),
   authController.login,
 );
@@ -64,6 +84,7 @@ apiRouter.post(
   authenticate,
   verifyCsrf,
   requireRole("designer"),
+  uploadRateLimiter,
   validate({ params: idParamSchema("projectId") }),
   handleSingleFileUpload,
   documentController.createDocument,
@@ -87,6 +108,7 @@ apiRouter.post(
   authenticate,
   verifyCsrf,
   requireRole("designer"),
+  uploadRateLimiter,
   validate({ params: idParamSchema("documentId") }),
   handleSingleFileUpload,
   documentController.createDocumentVersion,
@@ -114,6 +136,7 @@ apiRouter.post(
   authenticate,
   verifyCsrf,
   requireRole("designer"),
+  aiRateLimiter,
   validate({
     params: idParamSchema("documentId").merge(idParamSchema("versionId")),
   }),
@@ -124,6 +147,7 @@ apiRouter.post(
   authenticate,
   verifyCsrf,
   requireRole("designer"),
+  aiRateLimiter,
   validate({
     params: idParamSchema("documentId").merge(idParamSchema("versionId")),
   }),

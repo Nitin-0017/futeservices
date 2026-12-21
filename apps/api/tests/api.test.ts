@@ -97,7 +97,7 @@ describe("Project Change Desk API — Phase 2 Security & Integration Tests", () 
     it("reports healthy status with database connectivity", async () => {
       const res = await request(app).get("/api/health");
       expect(res.status).toBe(200);
-      expect(res.body.data).toEqual({ status: "ok", database: "connected" });
+      expect(res.body.data).toMatchObject({ status: "ok", database: "connected" });
       expect(res.headers["x-request-id"]).toBeTruthy();
       expect(res.headers["x-powered-by"]).toBeUndefined();
     });

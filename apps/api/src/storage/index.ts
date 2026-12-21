@@ -1,14 +1,26 @@
 import crypto from "crypto";
 import { env } from "../config/env.js";
 import { LocalFileStorage } from "./local.storage.js";
+import { S3DocumentStorage } from "./s3.storage.js";
 import type { DocumentStorage } from "./storage.interface.js";
 
 let storageInstance: DocumentStorage | null = null;
 
 export function getDocumentStorage(): DocumentStorage {
   if (!storageInstance) {
-    // Future cloud drivers (S3 / R2 / GCS) plug in cleanly here
-    storageInstance = new LocalFileStorage(env.resolvedUploadDir);
+    if (env.STORAGE_DRIVER === "s3") {
+      storageInstance = new S3DocumentStorage({
+        bucket: env.S3_BUCKET,
+        region: env.S3_REGION,
+        endpoint: env.S3_ENDPOINT || undefined,
+        accessKeyId: env.S3_ACCESS_KEY_ID,
+        secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+        forcePathStyle: env.S3_FORCE_PATH_STYLE,
+        keyPrefix: env.S3_KEY_PREFIX,
+      });
+    } else {
+      storageInstance = new LocalFileStorage(env.resolvedUploadDir);
+    }
   }
   return storageInstance;
 }

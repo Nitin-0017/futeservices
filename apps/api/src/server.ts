@@ -5,13 +5,21 @@ import { logger } from "./utils/logger.js";
 
 async function startServer() {
   await prisma.$connect();
-  logger.info("database_connected");
+  await prisma.$queryRaw`SELECT 1`;
+  logger.info("database_connected", {
+    storageDriver: env.STORAGE_DRIVER,
+    groqConfigured: Boolean(env.GROQ_API_KEY),
+    groqModel: env.GROQ_MODEL,
+  });
 
   const app = createApp();
-  const server = app.listen(env.PORT, "127.0.0.1", () => {
+  const server = app.listen(env.PORT, env.host, () => {
     logger.info("server_started", {
+      host: env.host,
       port: env.PORT,
       environment: env.NODE_ENV,
+      cookieSecure: env.cookieSecure,
+      trustProxy: env.trustProxy,
     });
   });
 

@@ -4,6 +4,7 @@ import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { apiRateLimiter } from "./middleware/rateLimit.js";
 import { requestContext } from "./middleware/requestContext.js";
 import { apiRouter } from "./routes/index.js";
 import { ForbiddenError } from "./utils/errors.js";
@@ -13,10 +14,19 @@ export function createApp() {
 
   app.disable("x-powered-by");
 
+  if (env.trustProxy !== false) {
+    app.set("trust proxy", env.trustProxy);
+  }
+
   app.use(
     helmet({
       contentSecurityPolicy: false, // API serves JSON only
       crossOriginResourcePolicy: { policy: "same-site" },
+      frameguard: { action: "deny" },
+      referrerPolicy: { policy: "no-referrer" },
+      hsts: env.isProduction
+        ? { maxAge: 31536000, includeSubDomains: true }
+        : false,
     }),
   );
 
@@ -39,7 +49,7 @@ export function createApp() {
   app.use(cookieParser());
   app.use(requestContext);
 
-  app.use("/api", apiRouter);
+  app.use("/api", apiRateLimiter, apiRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
