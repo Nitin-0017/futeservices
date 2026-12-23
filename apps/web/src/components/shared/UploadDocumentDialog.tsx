@@ -17,6 +17,7 @@ import { cn, formatFileSize } from "@/lib/utils";
 import type { Project, ProjectDocument } from "@/types/domain";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+const EMPTY_PROJECTS: Project[] = [];
 
 type CategoryValue =
   | "PROJECT_BRIEF"
@@ -37,7 +38,7 @@ export function UploadDocumentDialog({
   open,
   onOpenChange,
   mode,
-  projects = [],
+  projects = EMPTY_PROJECTS,
   defaultProjectId,
   targetDocument,
   onUploaded,
@@ -56,8 +57,10 @@ export function UploadDocumentDialog({
   const [error, setError] = useState<string | null>(null);
   const [successVersion, setSuccessVersion] = useState<string | null>(null);
 
+  const wasOpenRef = useRef(false);
+
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setSelectedProjectId(defaultProjectId ?? projects[0]?.id ?? "");
       setTitle("");
       setCategory("PROJECT_BRIEF");
@@ -68,6 +71,7 @@ export function UploadDocumentDialog({
       setSuccessVersion(null);
       setIsDragging(false);
     }
+    wasOpenRef.current = open;
   }, [open, defaultProjectId, projects]);
 
   const validateAndSelectFile = (candidate: File | null) => {
